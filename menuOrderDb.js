@@ -38,7 +38,7 @@ import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.3/fireba
     }
 
     async function loadRemoteOrder() {
-        if (!userKey) return;
+        
         try {
             const order = (await get(orderRef())).val();
             // Don't overwrite a move made while we were still loading
