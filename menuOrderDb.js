@@ -65,7 +65,7 @@ import { ref, get, set } from "https://www.gstatic.com/firebasejs/10.12.3/fireba
     toggle.addEventListener('click', () => {
         editing = !editing;
         grid.classList.toggle('reordering', editing);
-        toggle.textContent = editing ? 'Listo' : 'Reordenar menu';
+        toggle.textContent = editing ? 'Listo' : 'Reordenar';
         if (!editing) endDrag();
     });
 
