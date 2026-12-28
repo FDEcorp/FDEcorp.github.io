@@ -4,6 +4,7 @@ let ProductSelect = document.getElementById('product-select')
 let ProductSave = document.getElementById('save-button')
 let prodDetail = {}
 let skuList =  document.getElementById('sku-list')
+let skuDrafts = [] // what is typed in each row, including rows currently hidden
 
 get(child(ref(db),`/businesses/${business}/Products`)).then((Products) => {
     Products.forEach(
@@ -18,75 +19,51 @@ ProductSelect.addEventListener('change',()=>{
     getDetails(ProductSelect.value)
 })
 
+// Draws `count` rows, keeping whatever was already typed
+function renderSkus(count){
+    // Remember the rows on screen before clearing them
+    for (let i = 0; document.getElementById(`item-size-${i}`); i++) {
+        skuDrafts[i] = {
+            sizeLabel: document.getElementById(`item-size-${i}`).value,
+            price: document.getElementById(`item-price-${i}`).value
+        }
+    }
+
+    skuList.innerHTML = ''
+    for (let i = 0; i < count; i++) {
+        skuList.insertAdjacentHTML('beforeend', `
+        <div style="display: flex; flex-direction: row; gap: 0px;">
+            <input type="text" id="item-size-${i}" style="width: 50px" placeholder="Tamaño">
+            <input type="text" id="item-price-${i}" style="width: 125px" placeholder="Precio">
+        </div>
+        `)
+        // Set values here so quotes (like 12") don't break the HTML
+        document.getElementById(`item-size-${i}`).value = skuDrafts[i]?.sizeLabel ?? ''
+        document.getElementById(`item-price-${i}`).value = skuDrafts[i]?.price ?? ''
+    }
+}
+
 function getDetails(selected){
-    get(child(ref(db),`/businesses/${business}/Products/${selected}`)).then((selected) => {
-        console.log(selected.val())
+    get(child(ref(db),`/businesses/${business}/Products/${selected}`)).then((snapshot) => {
+        const product = snapshot.val()
+        if (!product) return
 
-        document.getElementById('prod-cat').value = selected.val().category
-        document.getElementById('prod-img').value = selected.val().image
-        let numberOfSkus = selected.val().Sizes
-        document.getElementById('prod-skus').value = numberOfSkus.length
+        document.getElementById('prod-cat').value = product.category ?? ''
+        document.getElementById('prod-img').value = product.image ?? ''
+        const sizes = Object.values(product.Sizes ?? {})
+        document.getElementById('prod-skus').value = sizes.length
 
-        document.getElementById('prod-skus').addEventListener('change',()=>{
-            skuList.innerHTML = ''
-            let numberOfOptions = document.getElementById('prod-skus').value
-            for (let i = 0; i < numberOfOptions; i++) {
-                skuList.innerHTML += `f
-                <div style="display: flex; flex-direction: row; gap: 0px;">
-                    <input type="text" id="item-size-${i}" style="width: 50px" placeholder="Tamaño">
-                    <input type="text" id="item-price-${i}" style="width: 125px" placeholder="Precio">
-                </div>
-                `
-            }
-        })
-        
-        console.log(numberOfSkus.length)
-
-        
-        skuList.innerHTML = ""
-
-        let Sizes = Object.entries(selected.val().Sizes)
-
-        Sizes.forEach((size)=>{
-            console.log(Object.values(size[1]))
-            
-            skuList.innerHTML += `
-                    <div style="display: flex; flex-direction: row; gap: 0px;">
-                        <input type="text" id="item-size-${size[0]}" style="width: 50px" placeholder="Tamaño" value="${Object.values(size[1])[1]}">
-                        <input type="text" id="item-price-${size[0]}" style="width: 125px" placeholder="Precio" value="${Object.values(size[1])[0]}">
-                    </div>
-                    `
-        })
-                
-
+        // New product: drop the previous product's rows and drafts
+        skuList.innerHTML = ''
+        skuDrafts = sizes.map(size => ({ sizeLabel: size.sizeLabel, price: size.price }))
+        renderSkus(sizes.length)
     })
 }
 
-document.getElementById('inc-skus').addEventListener('click',()=>{
-    skuList.innerHTML = ''
-    let numberOfOptions = document.getElementById('prod-skus').value
-    for (let i = 0; i < numberOfOptions; i++) {
-        skuList.innerHTML += `
-        <div style="display: flex; flex-direction: row; gap: 0px;">
-            <input type="text" id="item-size-${i}" style="width: 50px" placeholder="Tamaño">
-            <input type="text" id="item-price-${i}" style="width: 125px" placeholder="Precio">
-        </div>
-        `
-    }
-})
-
-document.getElementById('dec-skus').addEventListener('click',()=>{
-    skuList.innerHTML = ''
-    let numberOfOptions = document.getElementById('prod-skus').value
-    for (let i = 0; i < numberOfOptions; i++) {
-        skuList.innerHTML += `
-        <div style="display: flex; flex-direction: row; gap: 0px;">
-            <input type="text" id="item-size-${i}" style="width: 50px" placeholder="Tamaño">
-            <input type="text" id="item-price-${i}" style="width: 125px" placeholder="Precio">
-        </div>
-        `
-    }
-})
+const updateSkuRows = () => renderSkus(Number(document.getElementById('prod-skus').value))
+document.getElementById('prod-skus').addEventListener('change', updateSkuRows)
+document.getElementById('inc-skus').addEventListener('click', updateSkuRows)
+document.getElementById('dec-skus').addEventListener('click', updateSkuRows)
 
 ProductSave.addEventListener('click',()=>{
     updateItem()
@@ -110,41 +87,26 @@ function deleteItem(){
 }
 
 function updateItem(){
-    let business = localStorage.getItem('business')
-    
-    for(let i=0; i < document.getElementById('prod-skus').value; i++){
-        let sizeName = document.getElementById('item-size-'+i).value
-        let price = document.getElementById('item-price-'+i).value
+    const itemName = String(ProductSelect.value).trim().replaceAll(' ','_')
+    if (!itemName) return
 
-        let item = document.getElementById('product-select')
-        let itemName = String(item.value).trim().replaceAll(' ','_')
-
-        remove(child(ref(db),`businesses/${business}/Products/${itemName}/Sizes`))
-
-        setTimeout(() => {
-            update(ref(db,'businesses/'+business+'/Products/'+itemName+"/Sizes/"+i),{
-                price: price,
-                sizeLabel: sizeName
-             });
-     
-             update(ref(db,'businesses/'+business+'/Products/'+itemName+"/"),{
-                 image: document.getElementById('prod-img').value,
-                 category: String(document.getElementById('prod-cat').value).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,"")
-              });
-
-        }, "800");
-
-        
+    const count = Number(document.getElementById('prod-skus').value)
+    const sizes = []
+    for (let i = 0; i < count; i++) {
+        sizes.push({
+            sizeLabel: document.getElementById('item-size-'+i).value,
+            price: document.getElementById('item-price-'+i).value
+        })
     }
-    setTimeout(()=>{
-        if(confirm("Product modificado, Deseas regresar a Menu?")){
-            location.href = 'menu.html'
-          }
-        else{
-            location.href = 'ProductDetails.html'
-        }
-    },'1000')
-    
+
+    // One write replaces the old sizes, so no remove() or timers are needed
+    update(ref(db,`businesses/${business}/Products/${itemName}`), {
+        Sizes: sizes,
+        image: document.getElementById('prod-img').value,
+        category: String(document.getElementById('prod-cat').value).trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,"")
+    }).then(()=>{
+        location.href = confirm("Product modificado, Deseas regresar a Menu?") ? 'menu.html' : 'ProductDetails.html'
+    }).catch(err => alert('No se pudo guardar: ' + err.message))
 }
 
 window.getDetails = getDetails

@@ -173,6 +173,16 @@ button {
     transition: .3s;
 }
 
+.secondary {
+    background-color: var(--primary-base-light);
+    color: var(--primary-base-darkest);
+}
+
+.primary {
+    background-color: var(--primary-blue);
+    color: white;
+}
+
 button:hover {
     transform: scale(1.05);
     box-shadow: 0px 0px 4px 0px var(--shadow);
@@ -311,6 +321,10 @@ a {
 
 .red-bg {
     background-color: var(--primary-red-soft);
+    border: 0;
+}
+.gray-bg {
+    background-color: var(--primary-base-light);
     border: 0;
 }
 
