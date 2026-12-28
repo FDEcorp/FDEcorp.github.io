@@ -179,13 +179,15 @@ button:hover {
 }
 
 .menu-module {
-    height: 100px;
-    width: 100px;
+    height: 30px;
+    width: 80%;
+    max-width: 300px;
     border-radius: 10px;
-    margin: 10px;
+    margin: 0px;
     padding: 4px;
+    padding-left: 12px;
     display: flex;
-    justify-content: center;
+    justify-content: left;
     align-items: center;
     transition: 0.2s;
     transform: scale(1.05);
