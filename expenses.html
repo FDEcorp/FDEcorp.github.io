@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#1c1c1c">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FDE - Gastos</title>
+    <script type="module" src="dbconfig.js"></script>
+    <script type="module" src="getTempKey.js"></script>
+    <script type="module" src="../headerRender.js"></script>
+    <script type="module" src="expenses.js"></script>
+    <link rel="stylesheet" href="main.css">
+    <script>
+        if (!localStorage.getItem('business')) {
+            location.href = 'https://checkout-three-ruddy.vercel.app/login'
+        }
+    </script>
+    <style>
+        /* Layout only: colors, fonts and controls come from main.css */
+        body { height: auto; padding-bottom: 20px; }
+        .exp-cont { box-sizing: border-box; max-width: 600px; margin: 0 auto; padding: 0 12px; }
+        .exp-card { background-color: var(--primary-base); border: 1px solid var(--primary-base-light);
+            border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+        .exp-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .exp-form > * { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; margin: 0; }
+        .exp-form .wide { grid-column: 1 / -1; }
+        .exp-form button:hover { transform: none; }
+        #exp-month { margin: 4px auto; }
+        #exp-summary { font-size: 14px; text-transform: capitalize; }
+        .exp-row { display: flex; gap: 6px; align-items: center; text-align: left;
+            background-color: var(--primary-base-light); border-radius: 8px; padding: 8px; margin-top: 8px; }
+        .exp-row span { flex: 1; overflow-wrap: anywhere; }
+        .exp-row button { width: auto; padding: 8px 12px; font-size: 14px; }
+    </style>
+</head>
+
+<body style="margin-top:100px">
+
+    <header id="header"></header>
+
+    <section class="subnav" style="align-items: left; text-align: left; align-content: left;" id="subnav">
+        <div style="width: 70px; padding: 10px; border-radius: 8px;" onclick="location.href='menu.html'">Menu</div>
+        <div style="margin-top: 10px; flex: 2;">
+            <h3 style="margin: 0; text-align: center;">Gastos</h3>
+        </div>
+
+        <div style="width: 70px;">
+        </div>
+    </section>
+
+    <div class="exp-cont">
+        <div class="exp-card">
+        
+        <form id="expense-form" class="exp-form">
+            <input class="wide" type="date" id="exp-date" required>
+            <input type="number" id="exp-amount" placeholder="Monto" min="0.01" step="0.01" required>
+            <select id="exp-method">
+                <option value="efectivo">Efectivo</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="transferencia">Transferencia</option>
+            </select>
+
+            <select class="wide" id="exp-category">
+                <option value="insumos">Insumos</option>
+                <option value="renta">Renta</option>
+                <option value="servicios">Servicios</option>
+                <option value="sueldos">Sueldos</option>
+                <option value="mantenimiento">Mantenimiento</option>
+                <option value="otros">Otros</option>
+            </select>
+            
+            <input type="text" id="exp-description" class="wide" placeholder="Descripción" maxlength="120">
+            <button type="submit" id="exp-save" class="wide primary">Registrar</button>
+            <button type="button" id="exp-cancel" class="wide secondary" hidden>Cancelar edición</button>
+        </form>
+        </div>
+
+        <div class="exp-card">
+
+        <h3>Gastos del mes</h3>
+        <input type="month" id="exp-month">
+        <p><b>Total: <span id="exp-total">$0.00</span></b></p>
+        <div id="exp-summary"></div>
+        <div id="exp-list"></div>
+        </div>
+    </div>
+
+</body>
+
+</html>
