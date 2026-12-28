@@ -20,7 +20,7 @@
 <body style="background-color: #ffffff; margin-top:100px">
     <div style="background-color: white; padding: 0; margin: 0;">
         <div id="settings-bar" style="background-color: #f0f0f0; margin:0; padding: 10px; border-bottom: 1px solid #ccc;">
-                Usuario: <span style="font-weight: 600;" id="user-name"></span> | <div style="display: inline-block; width: 100px;" id="re-order-toggle">Reordenar</div> | <span id="user-config" onclick="logout()">Usuarios</span>            
+                Usuario: <span style="font-weight: 600;" id="user-name"></span> | <div style="display: inline-block; width: 100px;" id="re-order-toggle">Reordenar</div>      
         </div>
         <script>
             document.getElementById('user-name').textContent = localStorage.getItem('USER') || 'Usuario';
