@@ -1,0 +1,202 @@
+import {get, ref} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
+
+const $ = id => document.getElementById(id)
+const base = `businesses/${localStorage.getItem('business')}`
+const money = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+const pad = n => String(n).padStart(2, '0')
+const inputDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const parseDate = s => new Date(s + 'T00:00:00')
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+const add = (obj, key, n) => obj[key] = (obj[key] || 0) + n
+const read = async path => (await get(ref(db, `${base}/${path}`))).val() || {}
+
+// Everything except these categories counts as a fixed cost
+const VARIABLE = ['insumos']
+const isVariable = x => VARIABLE.includes(x.record.category)
+
+google.charts.load('current', { packages: ['corechart'] })
+
+// Returns [{date, record}] from year/month/day/id, with or without leading zeros
+async function load(node, from, to) {
+    const out = []
+    for (let year = from.getFullYear(); year <= to.getFullYear(); year++) {
+        const months = await read(`${node}/${year}`)
+        for (const [m, days] of Object.entries(months))
+            for (const [d, records] of Object.entries(days || {})) {
+                const date = new Date(year, Number(m) - 1, Number(d))
+                if (date < from || date > to) continue
+                for (const record of Object.values(records || {}))
+                    if (record) out.push({ date, record })
+            }
+    }
+    return out
+}
+
+const sum = (list, field) => list.reduce((t, x) => t + (Number(x.record[field]) || 0), 0)
+
+function kpi(label, value, note = '', target = 'kpis') {
+    const card = document.createElement('div')
+    card.className = 'kpi'
+    const big = document.createElement('b')
+    big.textContent = value
+    card.append(label, big, note)
+    $(target).append(card)
+}
+
+// "+12% vs periodo anterior"
+const change = (now, before) => before
+    ? `${now >= before ? '+' : ''}${((now - before) / before * 100).toFixed(0)}% vs periodo anterior`
+    : 'sin datos anteriores'
+
+function bars(id, rows) {
+    const max = Math.max(...rows.map(r => r[1]), 1)
+    $(id).textContent = rows.length ? '' : 'Sin datos'
+    for (const [label, value] of rows) {
+        const row = document.createElement('div')
+        row.className = 'item'
+        row.style.setProperty('--w', `${value / max * 100}%`)
+        row.textContent = `${label}: ${money(value)}`
+        $(id).append(row)
+    }
+}
+
+const ranked = obj => Object.entries(obj).sort((a, b) => b[1] - a[1])
+
+async function report() {
+    const from = parseDate($('from-date').value), to = parseDate($('to-date').value)
+    if (!(from <= to)) return alert('Revisa las fechas')
+    const days = Math.round((to - from) / 86400000) + 1
+    const prevFrom = addDays(from, -days), prevTo = addDays(from, -1)
+
+    $('search').disabled = true
+    $('status').textContent = 'Cargando...'
+    try {
+        const [sales, prevSales, expenses, prevExpenses, cortes, products] = await Promise.all([
+            load('sales', from, to), load('sales', prevFrom, prevTo),
+            load('expenses', from, to), load('expenses', prevFrom, prevTo),
+            load('Cortes', from, to), read('Products')
+        ])
+
+        const total = sum(sales, 'Total'), spent = sum(expenses, 'amount')
+        const cash = sum(sales.filter(s => s.record.Method === 'cash'), 'Total')
+        const profit = total - spent
+
+        $('kpis').textContent = ''
+        kpi('Ventas', money(total), change(total, sum(prevSales, 'Total')))
+        kpi('Gastos', money(spent), change(spent, sum(prevExpenses, 'amount')))
+        kpi('Gastos fijos', money(sum(expenses.filter(x => !isVariable(x)), 'amount')))
+        kpi('Gastos variables', money(sum(expenses.filter(isVariable), 'amount')))
+        kpi('Ventas − gastos', money(profit), total ? `${(profit / total * 100).toFixed(0)}% de las ventas` : '')
+        kpi('Tickets', sales.length, `Promedio ${money(sales.length ? total / sales.length : 0)}`)
+        kpi('Venta diaria promedio', money(total / days), `${days} días`)
+        kpi('Efectivo', money(cash), `Tarjeta y otros ${money(total - cash)}`)
+        kpi('Diferencia en cortes', money(sum(cortes, 'diff')), `${cortes.length} cortes`)
+
+        const byProduct = {}, byCategory = {}, byHour = {}, byDay = {}, spentByDay = {}, byWeekday = {}, byFixed = {}, byVariable = {}
+        for (const { date, record } of sales) {
+            const amount = Number(record.Total) || 0
+            add(byDay, inputDate(date), amount)
+            add(byWeekday, date.getDay(), amount)
+            if (record.Time) add(byHour, String(record.Time).split(':')[0].padStart(2, '0'), amount)
+            for (const [name, [qty, price]] of Object.entries(record.Items || {})) {
+                const product = name.split(' ')[0]
+                const value = (Number(qty) || 0) * (Number(price) || 0)
+                add(byProduct, product.replaceAll('_', ' '), value)
+                add(byCategory, products[product]?.category || 'sin categoría', value)
+            }
+        }
+        for (const { date, record } of expenses) {
+            add(spentByDay, inputDate(date), Number(record.amount) || 0)
+            const variable = isVariable({ record })
+            const label = variable ? (record.description || record.category).trim().toLowerCase() : record.category || 'otros'
+            add(variable ? byVariable : byFixed, label, Number(record.amount) || 0)
+        }
+
+        const count = {}, chartRows = []
+        for (let d = from; d <= to; d = addDays(d, 1)) {
+            add(count, d.getDay(), 1)
+            chartRows.push([`${d.getDate()}/${d.getMonth() + 1}`, byDay[inputDate(d)] || 0, spentByDay[inputDate(d)] || 0])
+        }
+
+        bars('products', ranked(byProduct).slice(0, 10))
+        bars('categories', ranked(byCategory))
+        bars('hours', Object.entries(byHour).sort().map(([h, v]) => [`${h}:00`, v]))
+        const names = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+        bars('weekdays', [1, 2, 3, 4, 5, 6, 0].filter(i => count[i])
+            .map(i => [names[i], (byWeekday[i] || 0) / count[i]]))
+        bars('fixed', ranked(byFixed))
+        bars('variable', ranked(byVariable).slice(0, 10))
+
+        google.charts.setOnLoadCallback(() => new google.visualization.ColumnChart($('chart')).draw(
+            google.visualization.arrayToDataTable([['Día', 'Ventas', 'Gastos'], ...chartRows]),
+            { colors: ['#1fa6ff', '#ed3b3b'], legend: { position: 'bottom' }, chartArea: { width: '82%', height: '65%' } }))
+        $('status').textContent = ''
+    } catch (err) {
+        console.error(err)
+        $('status').textContent = 'No se pudo generar el reporte: ' + err.message
+    }
+    $('search').disabled = false
+}
+
+// Uses the last 6 full months, independent of the date filter above
+async function breakEven() {
+    const today = new Date()
+    const first = new Date(today.getFullYear(), today.getMonth() - 6, 1)
+    const [sales, expenses] = await Promise.all([load('sales', first, today), load('expenses', first, today)])
+    const months = []
+    for (let i = 0; i <= 6; i++) {
+        const start = new Date(first.getFullYear(), first.getMonth() + i, 1)
+        const inMonth = x => x.date.getFullYear() === start.getFullYear() && x.date.getMonth() === start.getMonth()
+        const spent = expenses.filter(inMonth)
+        months.push({
+            name: start.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }),
+            current: i === 6,
+            records: spent.length,
+            sales: sum(sales.filter(inMonth), 'Total'),
+            fixed: sum(spent.filter(x => !isVariable(x)), 'amount'),
+            variable: sum(spent.filter(isVariable), 'amount')
+        })
+    }
+
+    const percent = m => m.sales ? `${(m.variable / m.sales * 100).toFixed(0)}%` : '-'
+    const rows = [['Mes', 'Ventas', 'Fijos', 'Variables', '% variable', 'Resultado'],
+        ...months.filter(m => m.sales || m.records).map(m => [m.name + (m.current ? ' (en curso)' : ''),
+            money(m.sales), money(m.fixed), money(m.variable), percent(m), money(m.sales - m.fixed - m.variable)])]
+    $('months').textContent = ''
+    for (const cells of rows) {
+        const tr = $('months').insertRow()
+        for (const text of cells) tr.insertCell().textContent = text
+    }
+
+    // Only months with both sales and expenses; the current one only if there is nothing else
+    const usable = months.filter(m => m.sales && m.records)
+    const full = usable.filter(m => !m.current)
+    const base = full.length ? full : usable
+    if (!base.length) return $('be-note').textContent = 'Faltan ventas y gastos registrados para calcularlo.'
+
+    const total = key => base.reduce((t, m) => t + m[key], 0)
+    const fixed = total('fixed') / base.length
+    const ratio = total('variable') / total('sales')
+    $('be-note').textContent = full.length
+        ? `Basado en ${full.length} mes(es) completo(s).`
+        : 'Preliminar: solo hay datos del mes en curso.'
+    kpi('Gasto fijo mensual promedio', money(fixed), '', 'break-even')
+    kpi('Costo variable promedio', `${(ratio * 100).toFixed(1)}%`, 'de cada peso vendido', 'break-even')
+    if (!fixed || !total('variable') || ratio >= 1) {
+        $('be-note').textContent += ' Revisa que haya gastos fijos e insumos, y que los insumos sean menores que las ventas.'
+        return
+    }
+    const point = fixed / (1 - ratio)
+    const now = months[6].sales
+    kpi('Punto de equilibrio mensual', money(point), `${money(point / 30.4)} por día`, 'break-even')
+    kpi('Avance del mes en curso', `${(now / point * 100).toFixed(0)}%`,
+        now >= point ? 'Punto de equilibrio alcanzado' : `Faltan ${money(point - now)}`, 'break-even')
+}
+
+breakEven().catch(err => $('be-note').textContent = 'No se pudo calcular: ' + err.message)
+
+const now = new Date()
+$('from-date').value = inputDate(new Date(now.getFullYear(), now.getMonth(), 1))
+$('to-date').value = inputDate(now)
+$('search').addEventListener('click', report)
+report()

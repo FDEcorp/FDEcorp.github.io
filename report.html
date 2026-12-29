@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#1c1c1c">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FDE - Reporte general</title>
+    <script>
+        if (!localStorage.getItem('business')) location.href = 'https://checkout-three-ruddy.vercel.app/login'
+        else if (localStorage.getItem('admin') !== 'true') location.href = 'menu.html'
+    </script>
+    <script src="https://www.gstatic.com/charts/loader.js"></script>
+    <script type="module" src="dbconfig.js"></script>
+    <script type="module" src="getTempKey.js"></script>
+    <script type="module" src="../headerRender.js"></script>
+    <script type="module" src="report.js"></script>
+    <link rel="stylesheet" href="main.css">
+    <style>
+        body { height: auto; padding-bottom: 20px; }
+        .rep { max-width: 700px; margin: 0 auto; padding: 0 12px; text-align: left; }
+        .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+        .row input { width: 140px; }
+        .row button { width: auto; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 12px; }
+        .kpi { background: var(--primary-base-light); border-radius: 10px; padding: 10px; font-size: 13px; }
+        .kpi b { display: block; font-size: 20px; }
+        .item { display: block; min-width: 0; max-width: none; height: auto; padding: 6px 8px; margin-top: 4px; font-size: 14px;
+            background: linear-gradient(90deg, var(--primary-red-light) var(--w), var(--primary-base-light) var(--w)); }
+        #months { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
+        #months th, #months td { padding: 6px; border-bottom: 1px solid #ddd; text-align: right; }
+    </style>
+</head>
+<body>
+    <header id="header"></header>
+      <section class="subnav" style="align-items: left; text-align: left; align-content: left;" id="subnav">
+        <div style="width: 70px; padding: 10px; border-radius: 8px;" onclick="location.href='menu.html'">Menu</div>
+        <div style="margin-top: 10px; flex: 2;">
+            <h3 style="margin: 0; text-align: center;">Reporte General</h3>
+        </div>
+
+        <div style="width: 70px;">
+        </div>
+    </section>
+    <div class="rep">
+        <div class="row">
+            <input type="date" id="from-date">
+            <input type="date" id="to-date">
+            <button id="search" class="primary">Buscar</button>
+        </div>
+        <p id="status"></p>
+        <div class="kpis" id="kpis"></div>
+        <h4>Ventas y gastos por día</h4>
+        <div id="chart" style="height: 260px;"></div>
+        <h4>Productos con más ingreso</h4><div id="products"></div>
+        <h4>Ventas por categoría</h4><div id="categories"></div>
+        <h4>Ventas por hora</h4><div id="hours"></div>
+        <h4>Promedio por día de la semana</h4><div id="weekdays"></div>
+        <h4>Gastos fijos por categoría</h4><div id="fixed"></div>
+        <h4>Gastos variables (insumos) por descripción</h4><div id="variable"></div>
+
+        <h3>Punto de equilibrio</h3>
+        <p id="be-note"></p>
+        <div class="kpis" id="break-even"></div>
+        <h4>Mes a mes</h4>
+        <div style="overflow-x: auto;"><table id="months"></table></div>
+    </div>
+</body>
+</html>
