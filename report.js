@@ -10,9 +10,11 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const add = (obj, key, n) => obj[key] = (obj[key] || 0) + n
 const read = async path => (await get(ref(db, `${base}/${path}`))).val() || {}
 
-// Everything except these categories counts as a fixed cost
-const VARIABLE = ['insumos']
+// Extraordinary expenses only affect profit. Anything else that isn't variable is fixed.
+const VARIABLE = ['insumos', 'impuestos']
 const isVariable = x => VARIABLE.includes(x.record.category)
+const isExtra = x => x.record.category === 'extraordinario'
+const isFixed = x => !isVariable(x) && !isExtra(x)
 
 google.charts.load('current', { packages: ['corechart'] })
 
@@ -86,16 +88,18 @@ async function report() {
         kpi('Ventas', money(total), change(total, sum(prevSales, 'Total')))
         kpi('Ventas + Superhábit', money(income), `Superhábit ${money(sum(cortes, 'diff'))}`)
         kpi('Gastos', money(spent), change(spent, sum(prevExpenses, 'amount')))
-        kpi('Gastos fijos', money(sum(expenses.filter(x => !isVariable(x)), 'amount')))
+        kpi('Gastos fijos', money(sum(expenses.filter(isFixed), 'amount')))
+        kpi('Gastos extraordinarios', money(sum(expenses.filter(isExtra), 'amount')))
         kpi('Gastos variables', money(sum(expenses.filter(isVariable), 'amount')),
             income > 0 ? `${(sum(expenses.filter(isVariable), 'amount') / income * 100).toFixed(1)}% de ventas + superhábit` : '')
         kpi('Ventas − gastos', money(profit), total ? `${(profit / total * 100).toFixed(0)}% de las ventas` : '')
         kpi('Tickets', sales.length, `Promedio ${money(sales.length ? total / sales.length : 0)}`)
         kpi('Venta diaria promedio', money(total / days), `${days} días`)
+        kpi('Venta diaria promedio + Superhábit', money(income / days), `${days} días`)
         kpi('Efectivo', money(cash), `Tarjeta y otros ${money(total - cash)}`)
         kpi('Diferencia en cortes', money(sum(cortes, 'diff')), `${cortes.length} cortes`)
 
-        const byProduct = {}, byCategory = {}, byHour = {}, byDay = {}, spentByDay = {}, byWeekday = {}, byFixed = {}, byVariable = {}
+        const byProduct = {}, byCategory = {}, byHour = {}, byDay = {}, spentByDay = {}, byWeekday = {}, byFixed = {}, byVariable = {}, byExtra = {}
         for (const { date, record } of sales) {
             const amount = Number(record.Total) || 0
             add(byDay, inputDate(date), amount)
@@ -110,9 +114,11 @@ async function report() {
         }
         for (const { date, record } of expenses) {
             add(spentByDay, inputDate(date), Number(record.amount) || 0)
-            const variable = isVariable({ record })
-            const label = variable ? (record.description || record.category).trim().toLowerCase() : record.category || 'otros'
-            add(variable ? byVariable : byFixed, label, Number(record.amount) || 0)
+            const variable = isVariable({ record }), extra = isExtra({ record })
+            const label = variable || extra
+                ? (record.description || record.category).trim().toLowerCase()
+                : record.category || 'otros'
+            add(variable ? byVariable : extra ? byExtra : byFixed, label, Number(record.amount) || 0)
         }
 
         const count = {}, chartRows = []
@@ -129,6 +135,7 @@ async function report() {
             .map(i => [names[i], (byWeekday[i] || 0) / count[i]]))
         bars('fixed', ranked(byFixed))
         bars('variable', ranked(byVariable).slice(0, 10))
+        bars('extra', ranked(byExtra))
 
         google.charts.setOnLoadCallback(() => new google.visualization.ColumnChart($('chart')).draw(
             google.visualization.arrayToDataTable([['Día', 'Ventas', 'Gastos'], ...chartRows]),
@@ -155,18 +162,19 @@ async function breakEven() {
         months.push({
             name: start.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }),
             current: i === 6,
-            records: spent.length,
+            records: spent.filter(x => !isExtra(x)).length,
             sales: sum(sales.filter(inMonth), 'Total'),
             income: sum(sales.filter(inMonth), 'Total') + sum(cortes.filter(inMonth), 'diff'),
-            fixed: sum(spent.filter(x => !isVariable(x)), 'amount'),
+            fixed: sum(spent.filter(isFixed), 'amount'),
+            extra: sum(spent.filter(isExtra), 'amount'),
             variable: sum(spent.filter(isVariable), 'amount')
         })
     }
 
     const percent = m => m.income > 0 ? `${(m.variable / m.income * 100).toFixed(0)}%` : '-'
-    const rows = [['Mes', 'Ventas', 'Ventas + Superhábit', 'Fijos', 'Variables', '% variable', 'Resultado'],
-        ...months.filter(m => m.sales || m.records).map(m => [m.name + (m.current ? ' (en curso)' : ''),
-            money(m.sales), money(m.income), money(m.fixed), money(m.variable), percent(m), money(m.income - m.fixed - m.variable)])]
+    const rows = [['Mes', 'Ventas', 'Ventas + Superhábit', 'Fijos', 'Variables', '% variable', 'Extraordinarios', 'Utilidad'],
+        ...months.filter(m => m.sales || m.records || m.extra).map(m => [m.name + (m.current ? ' (en curso)' : ''),
+            money(m.sales), money(m.income), money(m.fixed), money(m.variable), percent(m), money(m.extra), money(m.income - m.fixed - m.variable - m.extra)])]
     $('months').textContent = ''
     for (const cells of rows) {
         const tr = $('months').insertRow()
@@ -188,7 +196,7 @@ async function breakEven() {
     kpi('Gasto fijo mensual promedio', money(fixed), '', 'break-even')
     kpi('Costo variable promedio', `${(ratio * 100).toFixed(1)}%`, 'de ventas + superhábit', 'break-even')
     if (!fixed || !total('variable') || ratio >= 1) {
-        $('be-note').textContent += ' Revisa que haya gastos fijos e insumos, y que los insumos sean menores que las ventas + superhábit.'
+        $('be-note').textContent += ' Revisa que haya gastos fijos y variables, y que los variables sean menores que las ventas + superhábit.'
         return
     }
     const point = fixed / (1 - ratio)
