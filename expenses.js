@@ -127,7 +127,7 @@ async function loadMonth() {
         const row = document.createElement('div')
         row.className = 'exp-row'
         const text = document.createElement('span')
-        text.textContent = `${id.slice(6,8)}/${id.slice(4,6)} · ${expense.category} · ${expense.description} · ${money(amount)}`
+        text.textContent = `${id.slice(6,8)}/${id.slice(4,6)} | ${expense.category} | ${money(amount)} | ${expense.description} `
         row.append(text)
         if (isAdmin()) {
             row.append(
