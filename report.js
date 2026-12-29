@@ -80,12 +80,15 @@ async function report() {
         const total = sum(sales, 'Total'), spent = sum(expenses, 'amount')
         const cash = sum(sales.filter(s => s.record.Method === 'cash'), 'Total')
         const profit = total - spent
+        const income = total + sum(cortes, 'diff') // sales + corte surplus
 
         $('kpis').textContent = ''
         kpi('Ventas', money(total), change(total, sum(prevSales, 'Total')))
+        kpi('Ventas + Superhábit', money(income), `Superhábit ${money(sum(cortes, 'diff'))}`)
         kpi('Gastos', money(spent), change(spent, sum(prevExpenses, 'amount')))
         kpi('Gastos fijos', money(sum(expenses.filter(x => !isVariable(x)), 'amount')))
-        kpi('Gastos variables', money(sum(expenses.filter(isVariable), 'amount')))
+        kpi('Gastos variables', money(sum(expenses.filter(isVariable), 'amount')),
+            income > 0 ? `${(sum(expenses.filter(isVariable), 'amount') / income * 100).toFixed(1)}% de ventas + superhábit` : '')
         kpi('Ventas − gastos', money(profit), total ? `${(profit / total * 100).toFixed(0)}% de las ventas` : '')
         kpi('Tickets', sales.length, `Promedio ${money(sales.length ? total / sales.length : 0)}`)
         kpi('Venta diaria promedio', money(total / days), `${days} días`)
@@ -142,7 +145,8 @@ async function report() {
 async function breakEven() {
     const today = new Date()
     const first = new Date(today.getFullYear(), today.getMonth() - 6, 1)
-    const [sales, expenses] = await Promise.all([load('sales', first, today), load('expenses', first, today)])
+    const [sales, expenses, cortes] = await Promise.all(
+        ['sales', 'expenses', 'Cortes'].map(node => load(node, first, today)))
     const months = []
     for (let i = 0; i <= 6; i++) {
         const start = new Date(first.getFullYear(), first.getMonth() + i, 1)
@@ -153,15 +157,16 @@ async function breakEven() {
             current: i === 6,
             records: spent.length,
             sales: sum(sales.filter(inMonth), 'Total'),
+            income: sum(sales.filter(inMonth), 'Total') + sum(cortes.filter(inMonth), 'diff'),
             fixed: sum(spent.filter(x => !isVariable(x)), 'amount'),
             variable: sum(spent.filter(isVariable), 'amount')
         })
     }
 
-    const percent = m => m.sales ? `${(m.variable / m.sales * 100).toFixed(0)}%` : '-'
-    const rows = [['Mes', 'Ventas', 'Fijos', 'Variables', '% variable', 'Resultado'],
+    const percent = m => m.income > 0 ? `${(m.variable / m.income * 100).toFixed(0)}%` : '-'
+    const rows = [['Mes', 'Ventas', 'Ventas + Superhábit', 'Fijos', 'Variables', '% variable', 'Resultado'],
         ...months.filter(m => m.sales || m.records).map(m => [m.name + (m.current ? ' (en curso)' : ''),
-            money(m.sales), money(m.fixed), money(m.variable), percent(m), money(m.sales - m.fixed - m.variable)])]
+            money(m.sales), money(m.income), money(m.fixed), money(m.variable), percent(m), money(m.income - m.fixed - m.variable)])]
     $('months').textContent = ''
     for (const cells of rows) {
         const tr = $('months').insertRow()
@@ -176,18 +181,18 @@ async function breakEven() {
 
     const total = key => base.reduce((t, m) => t + m[key], 0)
     const fixed = total('fixed') / base.length
-    const ratio = total('variable') / total('sales')
+    const ratio = total('variable') / total('income')
     $('be-note').textContent = full.length
         ? `Basado en ${full.length} mes(es) completo(s).`
         : 'Preliminar: solo hay datos del mes en curso.'
     kpi('Gasto fijo mensual promedio', money(fixed), '', 'break-even')
-    kpi('Costo variable promedio', `${(ratio * 100).toFixed(1)}%`, 'de cada peso vendido', 'break-even')
+    kpi('Costo variable promedio', `${(ratio * 100).toFixed(1)}%`, 'de ventas + superhábit', 'break-even')
     if (!fixed || !total('variable') || ratio >= 1) {
-        $('be-note').textContent += ' Revisa que haya gastos fijos e insumos, y que los insumos sean menores que las ventas.'
+        $('be-note').textContent += ' Revisa que haya gastos fijos e insumos, y que los insumos sean menores que las ventas + superhábit.'
         return
     }
     const point = fixed / (1 - ratio)
-    const now = months[6].sales
+    const now = months[6].income
     kpi('Punto de equilibrio mensual', money(point), `${money(point / 30.4)} por día`, 'break-even')
     kpi('Avance del mes en curso', `${(now / point * 100).toFixed(0)}%`,
         now >= point ? 'Punto de equilibrio alcanzado' : `Faltan ${money(point - now)}`, 'break-even')

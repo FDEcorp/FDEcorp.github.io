@@ -28,6 +28,10 @@
             background: linear-gradient(90deg, var(--primary-red-light) var(--w), var(--primary-base-light) var(--w)); }
         #months { width: 100%; border-collapse: collapse; font-size: 13px; white-space: nowrap; }
         #months th, #months td { padding: 6px; border-bottom: 1px solid #ddd; text-align: right; }
+        /* iOS Safari date fields */
+        .rep input[type="date"] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box;
+            min-width: 0; height: 40px; margin: 0; line-height: 22px; text-align: left; background-color: var(--primary-base); }
+        input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 22px; }
     </style>
 </head>
 <body>
