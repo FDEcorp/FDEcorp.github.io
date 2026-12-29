@@ -81,8 +81,8 @@ async function report() {
 
         const total = sum(sales, 'Total'), spent = sum(expenses, 'amount')
         const cash = sum(sales.filter(s => s.record.Method === 'cash'), 'Total')
-        const profit = total - spent
         const income = total + sum(cortes, 'diff') // sales + corte surplus
+        const profit = income - spent
 
         $('kpis').textContent = ''
         kpi('Ventas', money(total), change(total, sum(prevSales, 'Total')))
@@ -92,7 +92,8 @@ async function report() {
         kpi('Gastos extraordinarios', money(sum(expenses.filter(isExtra), 'amount')))
         kpi('Gastos variables', money(sum(expenses.filter(isVariable), 'amount')),
             income > 0 ? `${(sum(expenses.filter(isVariable), 'amount') / income * 100).toFixed(1)}% de ventas + superhábit` : '')
-        kpi('Ventas − gastos', money(profit), total ? `${(profit / total * 100).toFixed(0)}% de las ventas` : '')
+        kpi('Ventas + Superhábit − gastos', money(profit),
+            income > 0 ? `${(profit / income * 100).toFixed(0)}% de ventas + superhábit` : '')
         kpi('Tickets', sales.length, `Promedio ${money(sales.length ? total / sales.length : 0)}`)
         kpi('Venta diaria promedio', money(total / days), `${days} días`)
         kpi('Venta diaria promedio + Superhábit', money(income / days), `${days} días`)
