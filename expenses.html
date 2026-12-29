@@ -32,10 +32,16 @@
             background-color: var(--primary-base-light); border-radius: 8px; padding: 8px; margin-top: 8px; }
         .exp-row span { flex: 1; overflow-wrap: anywhere; }
         .exp-row button { width: auto; padding: 8px 12px; font-size: 14px; }
+        /* iOS Safari: stop the native date style from breaking size and alignment */
+        .exp-card input[type="date"], .exp-card input[type="month"] {
+            -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box;
+            min-width: 0; max-width: 100%; height: 40px; line-height: 22px; text-align: left;
+            background-color: var(--primary-base); }
+        input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 22px; }
     </style>
 </head>
 
-<body style="margin-top:100px">
+<body>
 
     <header id="header"></header>
 
@@ -51,17 +57,10 @@
 
     <div class="exp-cont">
         <div class="exp-card">
-        
         <form id="expense-form" class="exp-form">
-            <input class="wide" type="date" id="exp-date" required>
+            <input type="date" id="exp-date" required>
             <input type="number" id="exp-amount" placeholder="Monto" min="0.01" step="0.01" required>
-            <select id="exp-method">
-                <option value="efectivo">Efectivo</option>
-                <option value="tarjeta">Tarjeta</option>
-                <option value="transferencia">Transferencia</option>
-            </select>
-
-            <select class="wide" id="exp-category">
+            <select id="exp-category">
                 <option value="insumos">Insumos</option>
                 <option value="renta">Renta</option>
                 <option value="servicios">Servicios</option>
@@ -69,7 +68,11 @@
                 <option value="mantenimiento">Mantenimiento</option>
                 <option value="otros">Otros</option>
             </select>
-            
+            <select id="exp-method">
+                <option value="efectivo">Efectivo</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="transferencia">Transferencia</option>
+            </select>
             <input type="text" id="exp-description" class="wide" placeholder="Descripción" maxlength="120">
             <button type="submit" id="exp-save" class="wide primary">Registrar</button>
             <button type="button" id="exp-cancel" class="wide secondary" hidden>Cancelar edición</button>
