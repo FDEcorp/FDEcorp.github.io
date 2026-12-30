@@ -149,6 +149,98 @@ async function report() {
     $('search').disabled = false
 }
 
+let breakEvenPoint = null
+
+// Month to date plus, for each remaining day, the average of that weekday (selected number of weeks)
+let forecastRun = 0
+async function forecast() {
+    const run = ++forecastRun
+    const weeks = Number($('weeks').value)
+    const t = new Date()
+    const realToday = new Date(t.getFullYear(), t.getMonth(), t.getDate())
+    // The "to" date is the cut-off: nothing after it is used
+    const picked = parseDate($('to-date').value)
+    const today = picked < realToday ? picked : realToday
+    const isToday = today >= realToday
+    const first = new Date(today.getFullYear(), today.getMonth(), 1)
+    const last = new Date(today.getFullYear(), today.getMonth() + 1, 0)
+    const since = addDays(today, -7 * weeks)
+    // Always load the whole current month, even if the selected weeks start later
+    const loadFrom = since < first ? since : first
+    const [sales, cortes] = await Promise.all([load('sales', loadFrom, today), load('Cortes', loadFrom, today)])
+    // Same month, one year earlier
+    const prevFirst = new Date(first.getFullYear() - 1, first.getMonth(), 1)
+    const prevLast = new Date(first.getFullYear() - 1, first.getMonth() + 1, 0)
+    const [prevSales, prevCortes] = await Promise.all([load('sales', prevFirst, prevLast), load('Cortes', prevFirst, prevLast)])
+    if (run !== forecastRun) return // the selection changed while loading
+    const hasPrev = prevSales.length > 0
+    const prevByDay = {}
+    for (const x of prevSales) add(prevByDay, x.date.getDate(), Number(x.record.Total) || 0)
+    for (const x of prevCortes) add(prevByDay, x.date.getDate(), Number(x.record.diff) || 0)
+
+    const byDay = {}
+    for (const x of sales) add(byDay, inputDate(x.date), Number(x.record.Total) || 0)
+    for (const x of cortes) add(byDay, inputDate(x.date), Number(x.record.diff) || 0)
+
+    // Closed days count as zero, but not the days before the first recorded sale
+    const earliest = sales.reduce((min, x) => x.date < min ? x.date : min, today)
+    const start = earliest > since ? earliest : since // averages use only the selected weeks
+    const totals = {}, count = {}
+    // an unfinished day (today) is left out of the averages
+    const historyEnd = isToday ? addDays(today, -1) : today
+    for (let d = start; d <= historyEnd; d = addDays(d, 1)) {
+        add(totals, d.getDay(), byDay[inputDate(d)] || 0)
+        add(count, d.getDay(), 1)
+    }
+    const average = d => count[d.getDay()] ? totals[d.getDay()] / count[d.getDay()] : 0
+
+    let real = 0, projected = 0, prevTotal = 0, prevToDate = 0
+    const rows = []
+    for (let d = first; d <= last; d = addDays(d, 1)) {
+        const actual = byDay[inputDate(d)] || 0
+        if (d <= today) real += actual
+        // if the cut-off is today, it isn't over yet: use whichever is higher
+        projected += d > today ? average(d) : d < today || !isToday ? actual : Math.max(actual, average(d))
+        const row = [d.getDate(), d <= today ? real : null, d >= addDays(today, -1) ? projected : null]
+        prevTotal += prevByDay[d.getDate()] || 0
+        if (d <= today) prevToDate = prevTotal
+        if (hasPrev) row.push(prevTotal)
+        if (breakEvenPoint) row.push(breakEvenPoint)
+        rows.push(row)
+    }
+
+    $('forecast').textContent = ''
+    $('forecast-note').textContent = `Ventas + superhábit, según el promedio de cada día de la semana en las últimas ${weeks} semanas.`
+    const thisMonth = x => x.date >= first && x.date <= today
+    kpi(`Acumulado al ${today.toLocaleDateString('es-MX')}`, money(real),
+        `Ventas ${money(sum(sales.filter(thisMonth), 'Total'))} + Superhábit ${money(sum(cortes.filter(thisMonth), 'diff'))}, `
+        + `del ${first.toLocaleDateString('es-MX')} al ${today.toLocaleDateString('es-MX')}`, 'forecast')
+    kpi('Cierre estimado', money(projected), `Faltan por vender ${money(projected - real)} aprox.`, 'forecast')
+    if (breakEvenPoint) {
+        const gap = projected - breakEvenPoint
+        kpi('Contra punto de equilibrio', `${gap >= 0 ? '+' : ''}${money(gap)}`,
+            gap >= 0 ? 'Se alcanzaría' : 'No se alcanzaría', 'forecast')
+    }
+
+    if (hasPrev) {
+        const year = prevFirst.getFullYear()
+        kpi(`${year}: mismo periodo`, money(prevToDate),
+            prevToDate > 0 ? `Este año ${real >= prevToDate ? '+' : ''}${((real / prevToDate - 1) * 100).toFixed(0)}%` : '', 'forecast')
+        kpi(`${year}: cierre del mes`, money(prevTotal), '', 'forecast')
+    } else $('forecast-note').textContent += ' No hay datos del mismo mes del año pasado.'
+
+    const header = ['Día', 'Real', 'Proyección']
+    const colors = ['#1fa6ff', '#ed3b3b']
+    if (hasPrev) { header.push(String(prevFirst.getFullYear())); colors.push('#2e9e5b') }
+    if (breakEvenPoint) { header.push('Punto de equilibrio'); colors.push('#969696') }
+    google.charts.setOnLoadCallback(() => new google.visualization.LineChart($('projection')).draw(
+        google.visualization.arrayToDataTable([header, ...rows]), {
+            colors, legend: { position: 'bottom' },
+            chartArea: { left: 60, width: '80%', height: '70%' }, vAxis: { minValue: 0 },
+            series: { 1: { lineDashStyle: [6, 4] } }
+        }))
+}
+
 // Uses the last 6 full months, independent of the date filter above
 async function breakEven() {
     const today = new Date()
@@ -201,13 +293,29 @@ async function breakEven() {
         return
     }
     const point = fixed / (1 - ratio)
+    breakEvenPoint = point
     const now = months[6].income
     kpi('Punto de equilibrio mensual', money(point), `${money(point / 30.4)} por día`, 'break-even')
     kpi('Avance del mes en curso', `${(now / point * 100).toFixed(0)}%`,
         now >= point ? 'Punto de equilibrio alcanzado' : `Faltan ${money(point - now)}`, 'break-even')
 }
 
-breakEven().catch(err => $('be-note').textContent = 'No se pudo calcular: ' + err.message)
+breakEven()
+    .catch(err => $('be-note').textContent = 'No se pudo calcular: ' + err.message)
+    .then(updateForecast)
+
+// Remember the chosen number of weeks on this device
+$('weeks').value = localStorage.getItem('forecastWeeks') || '8'
+$('weeks').addEventListener('change', () => {
+    localStorage.setItem('forecastWeeks', $('weeks').value)
+    updateForecast()
+})
+
+$('search').addEventListener('click', updateForecast)
+
+function updateForecast() {
+    forecast().catch(err => $('forecast-note').textContent = 'No se pudo proyectar: ' + err.message)
+}
 
 const now = new Date()
 $('from-date').value = inputDate(new Date(now.getFullYear(), now.getMonth(), 1))
