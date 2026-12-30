@@ -213,7 +213,7 @@ async function forecast() {
     $('forecast-note').textContent = `Ventas + superhábit, según el promedio de cada día de la semana en las últimas ${weeks} semanas.`
     const thisMonth = x => x.date >= first && x.date <= today
     kpi(`Acumulado al ${today.toLocaleDateString('es-MX')}`, money(real),
-        `Ventas ${money(sum(sales.filter(thisMonth), 'Total'))} + Superhábit ${money(sum(cortes.filter(thisMonth), 'diff'))}, `
+        `Ventas ${money(sum(sales.filter(thisMonth), 'Total'))} + extra ${money(sum(cortes.filter(thisMonth), 'diff'))}, `
         + `del ${first.toLocaleDateString('es-MX')} al ${today.toLocaleDateString('es-MX')}`, 'forecast')
     kpi('Cierre estimado', money(projected), `Faltan por vender ${money(projected - real)} aprox.`, 'forecast')
     if (breakEvenPoint) {
