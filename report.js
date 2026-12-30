@@ -213,8 +213,8 @@ async function forecast() {
     $('forecast-note').textContent = `Ventas + superhábit, según el promedio de cada día de la semana en las últimas ${weeks} semanas.`
     const thisMonth = x => x.date >= first && x.date <= today
     kpi(`Acumulado al ${today.toLocaleDateString('es-MX')}`, money(real),
-        `Ventas ${money(sum(sales.filter(thisMonth), 'Total'))} + extra ${money(sum(cortes.filter(thisMonth), 'diff'))}, `
-        + `del ${first.toLocaleDateString('es-MX')} al ${today.toLocaleDateString('es-MX')}`, 'forecast')
+        `Ventas ${money(sum(sales.filter(thisMonth), 'Total'))} + extra ${money(sum(cortes.filter(thisMonth), 'diff'))} `
+         ,'forecast')
     kpi('Cierre estimado', money(projected), `Faltan por vender ${money(projected - real)} aprox.`, 'forecast')
     if (breakEvenPoint) {
         const gap = projected - breakEvenPoint
@@ -229,10 +229,10 @@ async function forecast() {
         kpi(`${year}: cierre del mes`, money(prevTotal), '', 'forecast')
     } else $('forecast-note').textContent += ' No hay datos del mismo mes del año pasado.'
 
-    const header = ['Día', 'Real', 'Proyección']
-    const colors = ['#1fa6ff', '#ed3b3b']
-    if (hasPrev) { header.push(String(prevFirst.getFullYear())); colors.push('#2e9e5b') }
-    if (breakEvenPoint) { header.push('Punto de equilibrio'); colors.push('#969696') }
+    const header = ['Día', 'Actual', 'Proyección']
+    const colors = ['#cf1717', '#f5ac02']
+    if (hasPrev) { header.push(String(prevFirst.getFullYear())); colors.push('#9c9c9c') }
+    if (breakEvenPoint) { header.push('Punto de equilibrio'); colors.push('#86bdd1') }
     google.charts.setOnLoadCallback(() => new google.visualization.LineChart($('projection')).draw(
         google.visualization.arrayToDataTable([header, ...rows]), {
             colors, legend: { position: 'bottom' },
