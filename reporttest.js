@@ -48,7 +48,7 @@ function kpi(label, value, note = '', target = 'kpis') {
 
 // "+12% vs periodo anterior"
 const change = (now, before) => before
-    ? `${now >= before ? '+' : ''}${((now - before) / before * 100).toFixed(0)}% vs periodo anterior`
+    ? `${now >= before ? '+' : ''}${((now - before) / before * 100).toFixed(0)}% vs ultimos ${days} días`
     : 'sin datos anteriores'
 
 function bars(id, rows) {
@@ -68,9 +68,9 @@ const ranked = obj => Object.entries(obj).sort((a, b) => b[1] - a[1])
 async function report() {
     const from = parseDate($('from-date').value), to = parseDate($('to-date').value)
     if (!(from <= to)) return alert('Revisa las fechas')
-    const days = Math.round((to - from) / 86400000) + 1
+    window.days = Math.round((to - from) / 86400000) + 1
     const prevFrom = addDays(from, -days), prevTo = addDays(from, -1)
-
+    const label = `Vs últimos ${days} días`
     $('search').disabled = true
     $('status').textContent = 'Cargando...'
     try {
