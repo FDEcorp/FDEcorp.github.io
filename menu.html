@@ -23,7 +23,10 @@
                 Usuario: <span style="font-weight: 600;" id="user-name"></span> | <div style="display: inline-block; width: 100px;" id="re-order-toggle">Reordenar</div>      
         </div>
         <script>
-            
+            localStorage.setItem('business', 'Calesa') // Set default business name if not already set
+            localStorage.setItem('admin', 'true') // Set default business name if not already set
+            localStorage.setItem('USER', 'edsoglezgmailcom') // Set default business name if not already set
+
             document.getElementById('user-name').textContent = localStorage.getItem('USER') || 'Usuario';
         </script>
         <header id="header"></header>

@@ -30,6 +30,7 @@ function resetForm() {
     editingId = null
     $('expense-form').reset()
     $('exp-date').value = today()
+    $('exp-save').textContent = 'Registrar'
     $('exp-cancel').hidden = true
 }
 
@@ -41,7 +42,7 @@ function startEdit(id, expense) {
     $('exp-category').value = expense.category
     $('exp-method').value = expense.paymentMethod
     $('exp-description').value = expense.description
-    $('form-title').textContent = 'Editar gasto'
+    $('exp-save').textContent = 'Guardar cambios'
     $('exp-cancel').hidden = false
     window.scrollTo({ top: 0, behavior: 'smooth' })
 }
@@ -64,9 +65,14 @@ async function saveExpense(event) {
     if (editingId && editingId !== id) changes[pathFor(editingId)] = null
 
     $('exp-save').disabled = true
+    $('exp-status').textContent = ''
+    const wasEditing = Boolean(editingId)
     try {
         await update(ref(db), changes)
         resetForm()
+        // after a new expense, keep the date for the next one
+        if (!wasEditing) $('exp-date').value = date
+        $('exp-status').textContent = wasEditing ? 'Cambios guardados' : `Gasto registrado: ${money(data.amount)}`
         $('exp-month').value = date.slice(0, 7)
         await loadMonth()
     } catch (err) {
@@ -96,6 +102,7 @@ function makeButton(label, action, style) {
 }
 
 async function loadMonth() {
+    if (!isAdmin()) return
     const current = ++loadCount
     const month = $('exp-month').value
     $('exp-list').textContent = 'Cargando...'
@@ -147,5 +154,6 @@ $('exp-cancel').addEventListener('click', resetForm)
 $('exp-month').addEventListener('change', loadMonth)
 
 resetForm()
+$('exp-history').hidden = !isAdmin() // the list is for admins only
 $('exp-month').value = today().slice(0, 7)
 loadMonth()
