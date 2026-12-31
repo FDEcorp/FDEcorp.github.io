@@ -12,7 +12,15 @@ const add = (obj, key, n) => obj[key] = (obj[key] || 0) + n
 const read = async path => (await get(ref(db, `${base}/${path}`))).val() || {}
 
 // Extraordinary expenses only affect profit. Anything else that isn't variable is fixed.
-const VARIABLE = ['insumos', 'impuestos']
+const VARIABLE = ['insumos', 'impuestos', 'comisiones']
+// How each category is projected. Not listed: monthly average (fixed) or % of sales (variable).
+//   last: same as the latest payment   every: paid every N months   average: monthly average
+const RULES = {
+    renta: { method: 'last' },
+    telefono: { method: 'last' },
+    luz: { method: 'every', months: 2 },
+    impuestos: { method: 'average' }
+}
 const isVariable = x => VARIABLE.includes(x.record.category)
 const isExtra = x => x.record.category === 'extraordinario'
 const isFixed = x => !isVariable(x) && !isExtra(x)
@@ -286,7 +294,7 @@ async function forecast() {
             }
         }))
 
-    await projectCosts(run, first, today, projected)
+    await projectCosts(run, first, today, projected, real)
         .catch(err => { console.error(err); $('cost-note').textContent = 'No se pudo proyectar los costos: ' + err.message })
 }
 
@@ -299,7 +307,7 @@ async function historyStart(month) {
 }
 
 // Expected costs and profit for the month of the cut-off date
-async function projectCosts(run, first, today, income) {
+async function projectCosts(run, first, today, income, incomeSoFar) {
     if (!$('cost-table')) $('projection').insertAdjacentHTML('afterend', `
         <h3>Proyección de costos y utilidad</h3>
         <p id="cost-note"></p>
@@ -310,12 +318,13 @@ async function projectCosts(run, first, today, income) {
     costStep('cargando gastos anteriores...')
     const from = await historyStart(first)
     const [sales, cortes, expenses] = await Promise.all(
-        [load('sales', from, addDays(first, -1)), load('Cortes', from, addDays(first, -1)), load('expenses', from, today)])
+        [load('sales', from, addDays(first, -1)), load('Cortes', from, addDays(first, -1)), load('expenses', new Date(Math.min(from, new Date(first.getFullYear() - 1, first.getMonth(), 1))), today)])
     if (run !== forecastRun) return
 
     const monthKey = x => inputDate(x.date).slice(0, 7)
     const current = inputDate(first).slice(0, 7)
-    const previous = expenses.filter(x => monthKey(x) < current)
+    const allPast = expenses.filter(x => monthKey(x) < current)
+    const previous = allPast.filter(x => x.date >= from)
     // Only months that have both sales and regular expenses
     const used = [...new Set(previous.filter(x => !isExtra(x)).map(monthKey))]
         .filter(m => sales.some(x => monthKey(x) === m)).sort()
@@ -331,12 +340,35 @@ async function projectCosts(run, first, today, income) {
     const ofCategory = (list, c) => sum(list.filter(x => (x.record.category || 'otros') === c), 'amount')
 
     // Fixed: monthly average. Variable: share of projected sales. Never below what is already paid.
-    const build = (filter, estimate) => categories([...base, ...spent].filter(filter)).map(c => {
+    // The closer to month end, the more what is already registered counts
+    const daysInMonth = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
+    const daysLeft = daysInMonth - today.getDate()
+    const pendingWeight = Math.min(1, daysLeft / 7) // unpaid fixed costs fade out in the last week
+    const remainingSales = Math.max(0, income - incomeSoFar)
+    const build = (filter, pending) => categories([...base, ...spent, ...allPast.filter(x => RULES[x.record.category])].filter(filter)).map(c => {
         const paid = ofCategory(spent, c)
-        return { name: c, paid, total: Math.max(paid, estimate(ofCategory(base, c))) }
+        const average = ofCategory(base, c) / used.length
+        const fade = Math.max(0, average - paid) * pendingWeight
+        const rule = RULES[c]
+        // amounts per month in which this category was paid, oldest first
+        const byMonth = {}
+        for (const x of allPast) if (x.record.category === c) add(byMonth, monthKey(x), Number(x.record.amount) || 0)
+        const paidMonths = Object.keys(byMonth).sort()
+        const lastMonth = paidMonths[paidMonths.length - 1]
+        let rest = pending(ofCategory(base, c), paid, fade)
+        if (rule?.method === 'average') rest = fade
+        if (rule?.method === 'last') rest = paid || !lastMonth ? 0 : byMonth[lastMonth]
+        if (rule?.method === 'every') {
+            const since = lastMonth
+                ? (first.getFullYear() - Number(lastMonth.slice(0, 4))) * 12 + first.getMonth() + 1 - Number(lastMonth.slice(5)) : 0
+            const recent = paidMonths.slice(-3)
+            rest = paid || since < rule.months ? 0 : recent.reduce((t, m) => t + byMonth[m], 0) / recent.length
+        }
+        return { name: c, paid, total: paid + rest }
     })
-    const fixed = build(isFixed, past => past / used.length)
-    const variable = build(isVariable, past => pastIncome > 0 ? past / pastIncome * income : 0)
+    const fixed = build(isFixed, (past, paid, fade) => fade)
+    // variable costs are only added for the sales still to come
+    const variable = build(isVariable, past => pastIncome > 0 ? past / pastIncome * remainingSales : 0)
     const extraPaid = sum(spent.filter(isExtra), 'amount') // never projected
     const total = (list, key) => list.reduce((t, x) => t + x[key], 0)
     const fixedTotal = total(fixed, 'total'), variableTotal = total(variable, 'total')
@@ -345,7 +377,8 @@ async function projectCosts(run, first, today, income) {
     const paidTotal = total(fixed, 'paid') + total(variable, 'paid') + extraPaid
 
     const names = used.map(m => parseDate(m + '-01').toLocaleDateString('es-MX', { month: 'short', year: '2-digit' }))
-    $('cost-note').textContent = `Basado en ${used.length} mes(es): ${names.join(', ')}.`
+    $('cost-note').textContent = `Basado en ${used.length} mes(es): ${names.join(', ')}. `
+        + (daysLeft ? `Faltan ${daysLeft} día(s): se suma lo pendiente estimado a lo registrado.` : 'Último día del mes: solo se usa lo registrado.')
     kpi('Gasto fijo proyectado', money(fixedTotal), '', 'cost-kpis')
     kpi('Gasto variable proyectado', money(variableTotal),
         income > 0 ? `${(variableTotal / income * 100).toFixed(1)}% de la venta proyectada` : '', 'cost-kpis')

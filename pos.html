@@ -14,11 +14,6 @@
     <script type="module" src="posExpense.js"></script>
     <link rel="stylesheet" href="main.css">
     <script>
-        localStorage.setItem('admin', 'true')
-                localStorage.setItem('business', 'Calesa')
-                                localStorage.setItem('USER', 'edsoglezgmailcom')
-
-
         if (localStorage.getItem('business') == null || localStorage.getItem('business') == undefined) {
             location.href = 'https://checkout-three-ruddy.vercel.app/login'
 
@@ -43,7 +38,7 @@
     </style>
 </head>
 
-<body style="margin-top:100px;">
+<body>
 
     <header id="header">
     </header>
@@ -51,14 +46,13 @@
         <div style="max-width: 100px; padding: 10px; border-radius: 8px;" onclick="location.href='menu.html'">Menu</div>
 
         <div style="display: flex; gap: 10px; flex: 4; justify-content: right;">
-            <div class="subnav-button gray-bg" style="color: black; flex: 2;" id="open-expense">
-                Gasto
-            </div>
-            <div class="subnav-button blue-bg" style="color: white; flex: 2; font-weight: bold;" onclick="setCorte()">
+            <div class="subnav-button gray-bg" onclick="setCorte()">
                 Corte
             </div>
 
-            
+            <div class="subnav-button blue-bg" style="color: white; flex: 2;" id="open-expense">
+                Gasto
+            </div>
         </div>
 
     </section>
@@ -197,23 +191,26 @@
             <form id="expense-form">
                 <input type="date" id="exp-date" required>
                 <input type="number" id="exp-amount" placeholder="Monto" min="0.01" step="0.01" inputmode="decimal" required>
-                <input type="text" id="exp-description" placeholder="Descripción" maxlength="120">
-
                 <select id="exp-category">
-                    <option value="insumos">Insumos</option>
-                    <option value="impuestos">Impuestos</option>
-                    <option value="renta">Renta</option>
-                    <option value="servicios">Servicios</option>
-                    <option value="sueldos">Sueldos</option>
-                    <option value="mantenimiento">Mantenimiento</option>
-                    <option value="extraordinario">Extraordinario</option>
-                    <option value="otros">Otros</option>
+                <option value="insumos">Insumos</option>
+                <option value="impuestos">Impuestos</option>
+                <option value="comisiones">Comisiones</option>
+                <option value="renta">Renta</option>
+                <option value="telefono">Teléfono e internet</option>
+                <option value="luz">Luz y agua</option>
+                <option value="sueldos">Sueldos</option>
+                <option value="gasolina">Gasolina</option>
+                <option value="profesionales">Servicios profesionales</option>
+                <option value="mantenimiento">Mantenimiento</option>
+                <option value="extraordinario">Extraordinario</option>
+                <option value="otros">Otros</option>
                 </select>
                 <select id="exp-method">
                     <option value="efectivo">Efectivo</option>
                     <option value="tarjeta">Tarjeta</option>
                     <option value="transferencia">Transferencia</option>
                 </select>
+                <input type="text" id="exp-description" placeholder="Descripción" maxlength="120">
                 <button type="submit" id="exp-save" class="primary">Registrar</button>
             </form>
             <p id="exp-status" role="status" style="margin-bottom: 0; text-align: center;"></p>
