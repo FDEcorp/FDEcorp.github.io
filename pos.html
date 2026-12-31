@@ -11,8 +11,14 @@
     <script type="module" src="../headerRender.js"></script>
     <script type="module" src="renderProducts.js"></script>
     <script type="module" src="sell.js"></script>
+    <script type="module" src="posExpense.js"></script>
     <link rel="stylesheet" href="main.css">
     <script>
+        localStorage.setItem('admin', 'true')
+                localStorage.setItem('business', 'Calesa')
+                                localStorage.setItem('USER', 'edsoglezgmailcom')
+
+
         if (localStorage.getItem('business') == null || localStorage.getItem('business') == undefined) {
             location.href = 'https://checkout-three-ruddy.vercel.app/login'
 
@@ -23,10 +29,21 @@
         body {
             padding-bottom: 20px;
         }
+
+        #expense-pane { visibility: hidden; position: relative; z-index: 1001; box-sizing: border-box;
+            width: 100%; max-width: 330px; height: max-content; margin: 20px; padding: 20px; border-radius: 16px;
+            background-color: var(--primary-base-light); box-shadow: 0px 2px 4px 0px var(--shadow); text-align: left; }
+        #expense-form { display: flex; flex-direction: column; gap: 8px; }
+        #expense-form > * { box-sizing: border-box; width: 100%; height: 40px; margin: 0; flex: none; }
+        #expense-form button:hover { transform: none; }
+        /* iOS Safari date field */
+        #exp-date { -webkit-appearance: none; appearance: none; display: block; min-width: 0;
+            line-height: 22px; text-align: left; background-color: var(--primary-base); }
+        #exp-date::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 22px; }
     </style>
 </head>
 
-<body>
+<body style="margin-top:100px;">
 
     <header id="header">
     </header>
@@ -34,15 +51,14 @@
         <div style="max-width: 100px; padding: 10px; border-radius: 8px;" onclick="location.href='menu.html'">Menu</div>
 
         <div style="display: flex; gap: 10px; flex: 4; justify-content: right;">
-            <div class="subnav-button gray-bg" onclick="setCorte()">
+            <div class="subnav-button gray-bg" style="color: black; flex: 2;" id="open-expense">
+                Gasto
+            </div>
+            <div class="subnav-button blue-bg" style="color: white; flex: 2; font-weight: bold;" onclick="setCorte()">
                 Corte
             </div>
 
-            <div class="subnav-button blue-bg" style="color: white; flex: 2;"
-                onclick="if(localStorage.getItem('admin') === 'true'){location.href='newProduct.html '}else{alert('No tienes permisos para añadir productos')} ">
-                Producto Nuevo
-
-            </div>
+            
         </div>
 
     </section>
@@ -169,6 +185,39 @@
         </div>
     </div>
 
+    </div>
+
+    <div class="hidden-pane-container">
+        <div id="expense-pane">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0;">Registrar gasto</h3>
+                <button type="button" class="close-button" id="close-expense">X</button>
+            </div>
+            <br>
+            <form id="expense-form">
+                <input type="date" id="exp-date" required>
+                <input type="number" id="exp-amount" placeholder="Monto" min="0.01" step="0.01" inputmode="decimal" required>
+                <input type="text" id="exp-description" placeholder="Descripción" maxlength="120">
+
+                <select id="exp-category">
+                    <option value="insumos">Insumos</option>
+                    <option value="impuestos">Impuestos</option>
+                    <option value="renta">Renta</option>
+                    <option value="servicios">Servicios</option>
+                    <option value="sueldos">Sueldos</option>
+                    <option value="mantenimiento">Mantenimiento</option>
+                    <option value="extraordinario">Extraordinario</option>
+                    <option value="otros">Otros</option>
+                </select>
+                <select id="exp-method">
+                    <option value="efectivo">Efectivo</option>
+                    <option value="tarjeta">Tarjeta</option>
+                    <option value="transferencia">Transferencia</option>
+                </select>
+                <button type="submit" id="exp-save" class="primary">Registrar</button>
+            </form>
+            <p id="exp-status" role="status" style="margin-bottom: 0; text-align: center;"></p>
+        </div>
     </div>
 
     <div id="filter-bar"

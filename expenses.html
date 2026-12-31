@@ -60,6 +60,8 @@
         <form id="expense-form" class="exp-form">
             <input type="date" id="exp-date" required>
             <input type="number" id="exp-amount" placeholder="Monto" min="0.01" step="0.01" required>
+            <input type="text" id="exp-description" class="wide" placeholder="Descripción" maxlength="120">
+
             <select id="exp-category">
                 <option value="insumos">Insumos</option>
                 <option value="impuestos">Impuestos</option>
@@ -76,7 +78,6 @@
                 <option value="tarjeta">Tarjeta</option>
                 <option value="transferencia">Transferencia</option>
             </select>
-            <input type="text" id="exp-description" class="wide" placeholder="Descripción" maxlength="120">
             <button type="submit" id="exp-save" class="wide primary">Registrar</button>
             <button type="button" id="exp-cancel" class="wide secondary" hidden>Cancelar edición</button>
         </form>
