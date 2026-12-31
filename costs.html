@@ -7,8 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FDE - Costos</title>
     <script type="module" src="dbconfig.js"></script>
-    <script type="module" src="getCosts.js"></script>
-    <script type="module" src="sell.js"></script>
+    <script type="module" src="getCosts.js?v=2"></script>
     <script type="module" src="../headerRender.js"></script>
     <link rel="stylesheet" href="main.css">
     <script>
@@ -16,6 +15,29 @@
             location.href = 'Index.html'
         }
     </script>
+    <style>
+        body { height: auto; padding-bottom: 20px; }
+        .toolbar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+        .toolbar, .costs { box-sizing: border-box; max-width: 600px; margin: 8px auto 0; padding: 0 12px; }
+        .field { display: flex; }
+        .field > :first-child, .field > :last-child { margin: 0; }
+        .field select, .field input { box-sizing: border-box; flex: 1; width: 100%; min-width: 0; height: 40px; }
+        .field button { flex: none; width: 36px; height: 40px; padding: 0;
+            background: var(--primary-base-light); color: gray; }
+        .field button:hover { transform: none; }
+
+        /* Header and rows use the same column widths */
+        .costs { --cols: minmax(0, 1fr) 72px 72px; font-size: 14px; }
+        .cost-grid, .cost-row { display: grid; grid-template-columns: var(--cols); gap: 6px;
+            align-items: center; padding: 4px 8px; }
+        .cost-grid > :not(:first-child) { text-align: right; }
+        .cost-grid { padding-block: 10px; font-weight: bold;
+            text-align: left; background: var(--primary-base-light); border-radius: 8px 8px 0 0; }
+        .cost-row { text-align: left; border-bottom: 1px solid var(--primary-base-light); background: var(--primary-base); }
+        .cost-row .name { font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+        .cost-row input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; margin: 0;
+            padding: 4px; font-size: 14px; font-weight: bold; text-align: right; color: black; }
+    </style>
 </head>
 
 <body>
@@ -44,43 +66,27 @@
 
     </section>
 
-    <div id="filter-bar"
-        style="display: flex; padding-top: 8px; padding-inline: 20px; text-align: right; align-items: start; align-content: start; gap: 0px;">
-        <div style="width: 10px;"></div>
-        <button
-            style="height: 40px; width: 40px; border: 1px solid rgb(198, 198, 198);; background-color: rgb(243, 243, 243); color: rgb(116, 116, 116); margin: 0; border-radius: 10px 0px 0px 10px; padding-top: 9px;"
-            id="filter-reset">X</button>
-        <select name="" id="cat-filter"
-            style="margin: 0; border-radius: 0px 10px 10px 0px; border-left: 0; width: 120px;">
-            <option value="all">Categoria</option>
-        </select>
-        <input type="text" class="search-prod"
-            style="margin: 0; margin-left: 10px; border-radius: 10px 0px 0px 10px; border-right: 0; height: 22px; width: 130px;"
-            name="" id="prod-search" placeholder="Buscar producto">
-        <button
-            style="height: 40px; width: 40px; border: 1px solid rgb(198, 198, 198); background-color: rgb(243, 243, 243); color: rgb(116, 116, 116); margin: 0; border-radius: 0px 10px 10px 0px; padding-top: 9px;"
-            id="search-reset">X</button>
-
-    </div>
-
-    <div id="pos-cont"
-        style="display: flex; flex-direction: column; justify-content: center; align-items: flex-start; text-align: center; align-content: flex-start; gap: 0; border-radius: 0;">
-        <div
-            style="background-color: var(--primary-base-light); font-weight: bold; padding-top:0px; display: flex;  width: 90vw; max-width: 500px; flex-direction: row; gap: 0; margin: 0; margin-inline: auto;">
-            <div
-                style="flex-grow: 1; border-right: 2px var(--primary-base-mid) solid; max-width: 350px; text-align: left; padding: 8px;">
-                Item</div>
-            <div style="width: 80px; border-right: 2px var(--primary-base-mid) solid; text-align: right;padding: 8px;">
-                Paquete</div>
-            <div style="width: 80px; text-align: right; padding: 8px;">Costo</div>
+    <div class="toolbar">
+        <div class="field">
+            <button id="filter-reset" aria-label="Quitar categoría">X</button>
+            <select id="cat-filter">
+                <option value="all">Categoria</option>
+            </select>
         </div>
-        <div id="items-window"
-            style="flex-wrap: nowrap; flex-direction: column; align-items: start; overflow: scroll; width: 90vw; max-width: 500px; margin-inline: auto;">
-
+        <div class="field">
+            <input type="text" class="search-prod" id="prod-search" placeholder="Buscar producto">
+            <button id="search-reset" aria-label="Borrar búsqueda">X</button>
         </div>
     </div>
 
-
+    <main class="costs">
+        <div class="cost-grid">
+            <div>Item</div>
+            <div>Paquete</div>
+            <div>Costo</div>
+        </div>
+        <div id="items-window"></div>
+    </main>
 
 </body>
 

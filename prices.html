@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#1c1c1c">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FDE - Precios</title>
+    <script type="module" src="dbconfig.js"></script>
+    <script type="module" src="getPrices.js"></script>
+    <script type="module" src="../headerRender.js"></script>
+    <link rel="stylesheet" href="main.css">
+    <script>
+        if (!localStorage.getItem('business')) location.href = 'https://checkout-three-ruddy.vercel.app/login'
+        else if (localStorage.getItem('admin') !== 'true') location.href = 'menu.html'
+    </script>
+    <style>
+        body { height: auto; padding-bottom: 20px; }
+        .toolbar { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+        .toolbar, .costs { box-sizing: border-box; max-width: 600px; margin: 8px auto 0; padding: 0 12px; }
+        .field { display: flex; }
+        .field > :first-child, .field > :last-child { margin: 0; }
+        .field select, .field input { box-sizing: border-box; flex: 1; width: 100%; min-width: 0; height: 40px; }
+        .field button { flex: none; width: 36px; height: 40px; padding: 0;
+            background: var(--primary-base-light); color: gray; }
+        .field button:hover { transform: none; }
+
+        /* Header and rows use the same column widths */
+        .costs { --cols: minmax(0, 1fr) 96px 72px; font-size: 14px; }
+        .cost-grid, .cost-row { display: grid; grid-template-columns: var(--cols); gap: 6px;
+            align-items: center; padding: 4px 8px; }
+        .cost-grid > :not(:first-child) { text-align: right; }
+        .cost-grid { padding-block: 10px; font-weight: bold;
+            text-align: left; background: var(--primary-base-light); border-radius: 8px 8px 0 0; }
+        .cost-row { text-align: left; border-bottom: 1px solid var(--primary-base-light); background: var(--primary-base); }
+        .cost-row .name { font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+        .cost-row select { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; margin: 0;
+            padding: 0 18px 0 4px; font-size: 14px; color: black; }
+        .cost-row input { box-sizing: border-box; width: 100%; min-width: 0; height: 30px; margin: 0;
+            padding: 4px; font-size: 14px; font-weight: bold; text-align: right; color: black; }
+    </style>
+</head>
+
+<body>
+    <header id="header">
+        <h1>
+            <img src="../fdeicon.png" height="24px" alt="">
+            FDE: <span id="business"></span>
+        </h1>
+        <script>
+            document.getElementById('business').innerText = localStorage.getItem('business')
+        </script>
+        <div id="logout" onclick="location.href = 'https://checkout-three-ruddy.vercel.app/login'">Cerrar Sesión</div>
+    </header>
+    <section class="subnav">
+        <div style="max-width: 100px; padding: 10px; border-radius: 8px;" onclick="location.href='menu.html'">Menu</div>
+
+        <div style="display: flex; gap: 8px; flex: 4; justify-content: right;">
+            <div class="subnav-button blue-bg" style="color: white; flex: 2; max-width: 200px; padding: 10px;"
+                onclick="location.href='newProduct.html'">Producto Nuevo</div>
+        </div>
+
+    </section>
+
+    <div class="toolbar">
+        <div class="field">
+            <button id="filter-reset" aria-label="Quitar categoría">X</button>
+            <select id="cat-filter">
+                <option value="all">Categoria</option>
+            </select>
+        </div>
+        <div class="field">
+            <input type="text" class="search-prod" id="prod-search" placeholder="Buscar producto">
+            <button id="search-reset" aria-label="Borrar búsqueda">X</button>
+        </div>
+    </div>
+
+    <main class="costs">
+        <div class="cost-grid">
+            <div>Producto</div>
+            <div>Tamaño</div>
+            <div>Precio</div>
+        </div>
+        <div id="items-window"></div>
+    </main>
+
+</body>
+
+</html>

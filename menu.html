@@ -65,6 +65,11 @@
                 <div id="menu-item-5" class="menu-module" onclick="location.href='costs.html'">
                     <img src="./icons/lista-de-costos.svg" alt="" width="16" height="16" style="margin-right: 5px;">
                     LISTA DE COSTOS</div>
+                <div class="menu-module"
+                    onclick="if(localStorage.getItem('admin')=='true'){location.href='prices.html'}else{alert('No cuenta con permisos')}">
+                    <img src="icons/precios-de-productos.svg" alt="" width="16" height="16" style="margin-right: 5px;">
+                    PRECIOS DE PRODUCTOS
+                </div>
 
                 <div id="menu-item-5" class="menu-module" onclick="location.href='recipes.html'">
                     <img src="./icons/recetas.svg" alt="" width="16" height="16" style="margin-right: 5px;">
