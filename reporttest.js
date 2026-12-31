@@ -139,7 +139,7 @@ async function report() {
         bars('variable', ranked(byVariable).slice(0, 10))
         bars('extra', ranked(byExtra))
 
-        google.charts.setOnLoadCallback(() => new google.visualization.ColumnChart($('chart')).draw(
+        google.charts.setOnLoadCallback(() => new google.visualization.LineChart($('chart')).draw(
             google.visualization.arrayToDataTable([['Día', 'Ventas', 'Gastos'], ...chartRows]),
             { colors: ['#1fa6ff', '#ed3b3b'], legend: { position: 'bottom' }, chartArea: { width: '82%', height: '65%' } }))
         $('status').textContent = ''
