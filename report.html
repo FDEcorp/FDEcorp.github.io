@@ -13,7 +13,7 @@
     <script type="module" src="dbconfig.js"></script>
     <script type="module" src="getTempKey.js"></script>
     <script type="module" src="../headerRender.js"></script>
-    <script type="module" src="reporttest.js"></script>
+    <script type="module" src="reporttest2.js"></script>
     <link rel="stylesheet" href="main.css">
     <style>
         body { height: auto; padding-bottom: 20px; }
@@ -32,6 +32,7 @@
         .rep input[type="date"] { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box;
             min-width: 0; height: 40px; margin: 0; line-height: 22px; text-align: left; background-color: var(--primary-base); }
         input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 22px; }
+        #cost-table { width: 100%; font-size: 13px; text-align: right; white-space: nowrap; border-spacing: 8px 4px; }
     </style>
 </head>
 <body>
@@ -67,6 +68,15 @@
         <p id="forecast-note"></p>
         <div class="kpis" id="forecast"></div>
         <div id="projection" style="height: 280px;"></div>
+
+        <h3>Proyección de costos y utilidad</h3>
+        <p id="cost-note"></p>
+        <div class="kpis" id="cost-kpis"></div>
+        <h4>Ventas, costos y utilidad por mes</h4>
+        <div id="cost-history" style="height: 300px;"></div>
+        <h4>En qué se va la venta proyectada</h4>
+        <div id="cost-pie" style="height: 280px;"></div>
+        <div style="overflow-x: auto;"><table id="cost-table"></table></div>
 
         <h4>Productos con más ingreso</h4><div id="products"></div>
         <h4>Ventas por categoría</h4><div id="categories"></div>
