@@ -152,10 +152,15 @@ async function report() {
 
 let breakEvenPoint = null
 
+// Shows which step the cost projection is waiting on
+const costStep = text => { const note = $('cost-note'); if (note) note.textContent = `v4: ${text}` }
+costStep('esperando el punto de equilibrio...')
+
 // Month to date plus, for each remaining day, the average of that weekday (selected number of weeks)
 let forecastRun = 0
 async function forecast() {
     const run = ++forecastRun
+    costStep('calculando la proyección de ventas...')
     const weeks = Number($('weeks').value)
     const t = new Date()
     const realToday = new Date(t.getFullYear(), t.getMonth(), t.getDate())
@@ -282,6 +287,15 @@ async function forecast() {
         }))
 
     await projectCosts(run, first, today, projected)
+        .catch(err => { console.error(err); $('cost-note').textContent = 'No se pudo proyectar los costos: ' + err.message })
+}
+
+// First month to include, according to the "Meses a considerar" selector
+async function historyStart(month) {
+    const choice = $('cost-months').value
+    if (choice !== 'all') return new Date(month.getFullYear(), month.getMonth() - Number(choice), 1)
+    const years = Object.keys(await read('expenses')).map(Number)
+    return new Date(Math.min(...years, month.getFullYear()), 0, 1)
 }
 
 // Expected costs and profit for the month of the cut-off date
@@ -292,8 +306,9 @@ async function projectCosts(run, first, today, income) {
         <div class="kpis" id="cost-kpis"></div>
         <div style="overflow-x: auto;"><table id="cost-table" style="width:100%; font-size:13px; text-align:right; white-space:nowrap; border-spacing:8px 4px;"></table></div>`)
 
-    // The 6 full months before the month being projected
-    const from = new Date(first.getFullYear(), first.getMonth() - 6, 1)
+    // Full months before the month being projected: the selected number, or all with data
+    costStep('cargando gastos anteriores...')
+    const from = await historyStart(first)
     const [sales, cortes, expenses] = await Promise.all(
         [load('sales', from, addDays(first, -1)), load('Cortes', from, addDays(first, -1)), load('expenses', from, today)])
     if (run !== forecastRun) return
@@ -376,20 +391,26 @@ async function projectCosts(run, first, today, income) {
     }
 }
 
-// Uses the last 6 full months, independent of the date filter above
+// Uses the selected number of full months before the current one
+let breakEvenRun = 0
 async function breakEven() {
+    const run = ++breakEvenRun
     const today = new Date()
-    const first = new Date(today.getFullYear(), today.getMonth() - 6, 1)
+    const first = await historyStart(today)
+    const count = (today.getFullYear() - first.getFullYear()) * 12 + today.getMonth() - first.getMonth()
     const [sales, expenses, cortes] = await Promise.all(
         ['sales', 'expenses', 'Cortes'].map(node => load(node, first, today)))
+    if (run !== breakEvenRun) return // the selection changed while loading
+    breakEvenPoint = null
+    $('break-even').textContent = ''
     const months = []
-    for (let i = 0; i <= 6; i++) {
+    for (let i = 0; i <= count; i++) {
         const start = new Date(first.getFullYear(), first.getMonth() + i, 1)
         const inMonth = x => x.date.getFullYear() === start.getFullYear() && x.date.getMonth() === start.getMonth()
         const spent = expenses.filter(inMonth)
         months.push({
             name: start.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }),
-            current: i === 6,
+            current: i === count,
             records: spent.filter(x => !isExtra(x)).length,
             sales: sum(sales.filter(inMonth), 'Total'),
             income: sum(sales.filter(inMonth), 'Total') + sum(cortes.filter(inMonth), 'diff'),
@@ -429,7 +450,7 @@ async function breakEven() {
     }
     const point = fixed / (1 - ratio)
     breakEvenPoint = point
-    const now = months[6].income
+    const now = months[count].income
     kpi('Punto de equilibrio mensual', money(point), `${money(point / 30.4)} por día`, 'break-even')
     kpi('Avance del mes en curso', `${(now / point * 100).toFixed(0)}%`,
         now >= point ? 'Punto de equilibrio alcanzado' : `Faltan ${money(point - now)}`, 'break-even')
@@ -447,6 +468,15 @@ $('weeks').addEventListener('change', () => {
 })
 
 $('search').addEventListener('click', updateForecast)
+
+$('cost-months').value = localStorage.getItem('costMonths') || '6'
+$('cost-months').addEventListener('change', () => {
+    localStorage.setItem('costMonths', $('cost-months').value)
+    // break-even first, because the sales chart draws its line
+    breakEven()
+        .catch(err => $('be-note').textContent = 'No se pudo calcular: ' + err.message)
+        .then(updateForecast)
+})
 
 function updateForecast() {
     forecast().catch(err => $('forecast-note').textContent = 'No se pudo proyectar: ' + err.message)

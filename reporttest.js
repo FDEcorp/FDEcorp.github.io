@@ -152,10 +152,15 @@ async function report() {
 
 let breakEvenPoint = null
 
+// Shows which step the cost projection is waiting on
+const costStep = text => { const note = $('cost-note'); if (note) note.textContent = `v4: ${text}` }
+costStep('esperando el punto de equilibrio...')
+
 // Month to date plus, for each remaining day, the average of that weekday (selected number of weeks)
 let forecastRun = 0
 async function forecast() {
     const run = ++forecastRun
+    costStep('calculando la proyección de ventas...')
     const weeks = Number($('weeks').value)
     const t = new Date()
     const realToday = new Date(t.getFullYear(), t.getMonth(), t.getDate())
@@ -280,22 +285,132 @@ async function forecast() {
                 }
             }
         }))
+
+    await projectCosts(run, first, today, projected)
+        .catch(err => { console.error(err); $('cost-note').textContent = 'No se pudo proyectar los costos: ' + err.message })
 }
 
-// Uses the last 6 full months, independent of the date filter above
+// First month to include, according to the "Meses a considerar" selector
+async function historyStart(month) {
+    const choice = $('cost-months').value
+    if (choice !== 'all') return new Date(month.getFullYear(), month.getMonth() - Number(choice), 1)
+    const years = Object.keys(await read('expenses')).map(Number)
+    return new Date(Math.min(...years, month.getFullYear()), 0, 1)
+}
+
+// Expected costs and profit for the month of the cut-off date
+async function projectCosts(run, first, today, income) {
+    if (!$('cost-table')) $('projection').insertAdjacentHTML('afterend', `
+        <h3>Proyección de costos y utilidad</h3>
+        <p id="cost-note"></p>
+        <div class="kpis" id="cost-kpis"></div>
+        <div style="overflow-x: auto;"><table id="cost-table" style="width:100%; font-size:13px; text-align:right; white-space:nowrap; border-spacing:8px 4px;"></table></div>`)
+
+    // Full months before the month being projected: the selected number, or all with data
+    costStep('cargando gastos anteriores...')
+    const from = await historyStart(first)
+    const [sales, cortes, expenses] = await Promise.all(
+        [load('sales', from, addDays(first, -1)), load('Cortes', from, addDays(first, -1)), load('expenses', from, today)])
+    if (run !== forecastRun) return
+
+    const monthKey = x => inputDate(x.date).slice(0, 7)
+    const current = inputDate(first).slice(0, 7)
+    const previous = expenses.filter(x => monthKey(x) < current)
+    // Only months that have both sales and regular expenses
+    const used = [...new Set(previous.filter(x => !isExtra(x)).map(monthKey))]
+        .filter(m => sales.some(x => monthKey(x) === m)).sort()
+    $('cost-kpis').textContent = ''
+    $('cost-table').textContent = ''
+    if (!used.length) return $('cost-note').textContent = 'No hay meses anteriores con ventas y gastos para proyectar.'
+
+    const inUsed = x => used.includes(monthKey(x))
+    const pastIncome = sum(sales.filter(inUsed), 'Total') + sum(cortes.filter(inUsed), 'diff')
+    const base = previous.filter(inUsed)
+    const spent = expenses.filter(x => monthKey(x) === current)
+    const categories = list => [...new Set(list.map(x => x.record.category || 'otros'))]
+    const ofCategory = (list, c) => sum(list.filter(x => (x.record.category || 'otros') === c), 'amount')
+
+    // Fixed: monthly average. Variable: share of projected sales. Never below what is already paid.
+    const build = (filter, estimate) => categories([...base, ...spent].filter(filter)).map(c => {
+        const paid = ofCategory(spent, c)
+        return { name: c, paid, total: Math.max(paid, estimate(ofCategory(base, c))) }
+    })
+    const fixed = build(isFixed, past => past / used.length)
+    const variable = build(isVariable, past => pastIncome > 0 ? past / pastIncome * income : 0)
+    const extraPaid = sum(spent.filter(isExtra), 'amount') // never projected
+    const total = (list, key) => list.reduce((t, x) => t + x[key], 0)
+    const fixedTotal = total(fixed, 'total'), variableTotal = total(variable, 'total')
+    const costs = fixedTotal + variableTotal + extraPaid
+    const profit = income - costs
+    const paidTotal = total(fixed, 'paid') + total(variable, 'paid') + extraPaid
+
+    const names = used.map(m => parseDate(m + '-01').toLocaleDateString('es-MX', { month: 'short', year: '2-digit' }))
+    $('cost-note').textContent = `Basado en ${used.length} mes(es): ${names.join(', ')}.`
+    kpi('Gasto fijo proyectado', money(fixedTotal), '', 'cost-kpis')
+    kpi('Gasto variable proyectado', money(variableTotal),
+        income > 0 ? `${(variableTotal / income * 100).toFixed(1)}% de la venta proyectada` : '', 'cost-kpis')
+    kpi('Costo total proyectado', money(costs), `Registrado: ${money(paidTotal)}`, 'cost-kpis')
+    kpi('Utilidad proyectada', money(profit),
+        income > 0 ? `${(profit / income * 100).toFixed(0)}% de margen` : '', 'cost-kpis')
+
+    // Past months (actual) next to the projected month
+    const history = used.map((m, i) => {
+        const inMonth = x => monthKey(x) === m
+        const monthIncome = sum(sales.filter(inMonth), 'Total') + sum(cortes.filter(inMonth), 'diff')
+        const spentThen = previous.filter(inMonth)
+        const f = sum(spentThen.filter(isFixed), 'amount'), v = sum(spentThen.filter(isVariable), 'amount')
+        const e = sum(spentThen.filter(isExtra), 'amount')
+        return [names[i], f, v, e, monthIncome, monthIncome - f - v - e]
+    })
+    const month = first.toLocaleDateString('es-MX', { month: 'short', year: '2-digit' })
+    history.push([`${month} (proy.)`, fixedTotal, variableTotal, extraPaid, income, profit])
+    const slices = [...fixed, ...variable].map(x => [x.name, x.total])
+    slices.push(['extraordinario', extraPaid], ['utilidad', Math.max(profit, 0)])
+
+    google.charts.setOnLoadCallback(() => {
+        new google.visualization.ComboChart($('cost-history')).draw(
+            google.visualization.arrayToDataTable([['Mes', 'Fijos', 'Variables', 'Extraordinarios', 'Ventas', 'Utilidad'], ...history]), {
+                seriesType: 'bars', isStacked: true, legend: { position: 'bottom', maxLines: 3 },
+                series: { 3: { type: 'line', color: '#1fa6ff', pointSize: 5 }, 4: { type: 'line', color: '#2e9e5b', pointSize: 5 } },
+                colors: ['#cf1717', '#f5ac02', '#9c9c9c', '#1fa6ff', '#2e9e5b'],
+                chartArea: { left: 60, width: '80%', height: '65%' }
+            })
+        new google.visualization.PieChart($('cost-pie')).draw(
+            google.visualization.arrayToDataTable([['Concepto', 'Monto'], ...slices]),
+            { pieHole: 0.45, chartArea: { width: '95%', height: '85%' } })
+    })
+
+    const rows = [['Concepto', 'Registrado', 'Proyección'],
+        ...fixed.map(x => [`${x.name} (fijo)`, money(x.paid), money(x.total)]),
+        ...variable.map(x => [`${x.name} (variable)`, money(x.paid), money(x.total)]),
+        ['extraordinario', money(extraPaid), money(extraPaid)],
+        ['Costo total', money(paidTotal), money(costs)]]
+    for (const cells of rows) {
+        const tr = $('cost-table').insertRow()
+        for (const text of cells) tr.insertCell().textContent = text
+    }
+}
+
+// Uses the selected number of full months before the current one
+let breakEvenRun = 0
 async function breakEven() {
+    const run = ++breakEvenRun
     const today = new Date()
-    const first = new Date(today.getFullYear(), today.getMonth() - 6, 1)
+    const first = await historyStart(today)
+    const count = (today.getFullYear() - first.getFullYear()) * 12 + today.getMonth() - first.getMonth()
     const [sales, expenses, cortes] = await Promise.all(
         ['sales', 'expenses', 'Cortes'].map(node => load(node, first, today)))
+    if (run !== breakEvenRun) return // the selection changed while loading
+    breakEvenPoint = null
+    $('break-even').textContent = ''
     const months = []
-    for (let i = 0; i <= 6; i++) {
+    for (let i = 0; i <= count; i++) {
         const start = new Date(first.getFullYear(), first.getMonth() + i, 1)
         const inMonth = x => x.date.getFullYear() === start.getFullYear() && x.date.getMonth() === start.getMonth()
         const spent = expenses.filter(inMonth)
         months.push({
             name: start.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' }),
-            current: i === 6,
+            current: i === count,
             records: spent.filter(x => !isExtra(x)).length,
             sales: sum(sales.filter(inMonth), 'Total'),
             income: sum(sales.filter(inMonth), 'Total') + sum(cortes.filter(inMonth), 'diff'),
@@ -335,7 +450,7 @@ async function breakEven() {
     }
     const point = fixed / (1 - ratio)
     breakEvenPoint = point
-    const now = months[6].income
+    const now = months[count].income
     kpi('Punto de equilibrio mensual', money(point), `${money(point / 30.4)} por día`, 'break-even')
     kpi('Avance del mes en curso', `${(now / point * 100).toFixed(0)}%`,
         now >= point ? 'Punto de equilibrio alcanzado' : `Faltan ${money(point - now)}`, 'break-even')
@@ -353,6 +468,15 @@ $('weeks').addEventListener('change', () => {
 })
 
 $('search').addEventListener('click', updateForecast)
+
+$('cost-months').value = localStorage.getItem('costMonths') || '6'
+$('cost-months').addEventListener('change', () => {
+    localStorage.setItem('costMonths', $('cost-months').value)
+    // break-even first, because the sales chart draws its line
+    breakEven()
+        .catch(err => $('be-note').textContent = 'No se pudo calcular: ' + err.message)
+        .then(updateForecast)
+})
 
 function updateForecast() {
     forecast().catch(err => $('forecast-note').textContent = 'No se pudo proyectar: ' + err.message)

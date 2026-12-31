@@ -13,7 +13,7 @@
     <script type="module" src="dbconfig.js"></script>
     <script type="module" src="getTempKey.js"></script>
     <script type="module" src="../headerRender.js"></script>
-    <script type="module" src="reporttest2.js"></script>
+    <script type="module" src="reporttest.js"></script>
     <link rel="stylesheet" href="main.css">
     <style>
         body { height: auto; padding-bottom: 20px; }
@@ -70,7 +70,15 @@
         <div id="projection" style="height: 280px;"></div>
 
         <h3>Proyección de costos y utilidad</h3>
-        <p id="cost-note"></p>
+        <label>Meses a considerar
+            <select id="cost-months" style="width: 130px;">
+                <option value="3">3</option>
+                <option value="6" selected>6</option>
+                <option value="12">12</option>
+                <option value="all">Todos</option>
+            </select>
+        </label>
+        <p id="cost-note">Cargando proyección de costos...</p>
         <div class="kpis" id="cost-kpis"></div>
         <h4>Ventas, costos y utilidad por mes</h4>
         <div id="cost-history" style="height: 300px;"></div>
