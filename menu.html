@@ -42,11 +42,11 @@
                 <div class="menu-module" onclick="location.href='expenses.html'">
                                         <img src="./icons/gastos.svg" alt="" width="16" height="16" style="margin-right: 5px;">     
 
-                    GASTOS</div>
+                    INGRESAR GASTOS</div>
                 <div id="menu-item-3" class="menu-module"
                     onclick="if(localStorage.getItem('admin')=='true'){location.href='sales.html'}else{alert('No cuenta con permisos')}">
                     <img src="./icons/ver-corte.svg" alt="" width="16" height="16" style="margin-right: 5px;">     
-                    VER CORTE</div>
+                    VER CORTE DIARIO</div>
                 <div id="menu-item-5" class="menu-module"
                     onclick="if(localStorage.getItem('admin')=='true'){location.href='salesRange.html'}else{alert('No cuenta con permisos')}">
                     <img src="./icons/ventas-mensuales.svg" alt="" width="16" height="16" style="margin-right: 5px;">
@@ -62,13 +62,16 @@
                 <div id="menu-item-5" class="menu-module" onclick="location.href='ProductDetails.html'">
                     <img src="./icons/editar-producto.svg" alt="" width="16" height="16" style="margin-right: 5px;">
                     EDITAR PRODUCTO</div>
+                <div id="menu-item-5" class="menu-module" onclick="location.href='newProduct.html'">
+                    <img src="./icons/editar-producto.svg" alt="" width="16" height="16" style="margin-right: 5px;">
+                    PRODUCTO NUEVO</div>
                 <div id="menu-item-5" class="menu-module" onclick="location.href='costs.html'">
                     <img src="./icons/lista-de-costos.svg" alt="" width="16" height="16" style="margin-right: 5px;">
-                    LISTA DE COSTOS</div>
+                    LISTA DE COSTOS (INSUMOS)</div>
                 <div class="menu-module"
                     onclick="if(localStorage.getItem('admin')=='true'){location.href='prices.html'}else{alert('No cuenta con permisos')}">
                     <img src="icons/precios-de-productos.svg" alt="" width="16" height="16" style="margin-right: 5px;">
-                    PRECIOS DE PRODUCTOS
+                    LISTA DE PRECIOS (PRODUCTOS)
                 </div>
 
                 <div id="menu-item-5" class="menu-module" onclick="location.href='recipes.html'">
@@ -76,11 +79,14 @@
                     RECETAS</div>
                 <div id="menu-item-5" class="menu-module" onclick="location.href='Inventory.html'">
                     <img src="./icons/inventario.svg" alt="" width="16" height="16" style="margin-right: 5px;">
-                    INVENTARIO</div>
+                    INVENTARIO (INSUMOS)</div>
                 <div id="menu-item-5" class="menu-module" onclick="location.href='ItemDetails.html'">
                     <img src="./icons/editar-insumo.svg" alt="" width="16" height="16" style="margin-right: 5px;">
                     EDITAR INSUMO
                 </div>
+                <div id="menu-item-5" class="menu-module" onclick="location.href='newItem.html'">
+                    <img src="./icons/editar-insumo.svg" alt="" width="16" height="16" style="margin-right: 5px;">
+                    INSUMO NUEVO</div>
                 <div id="menu-item-5" class="menu-module" onclick="location.href='stockhistory.html'">
                     <img src="./icons/historial-de-stock.svg" alt="" width="16" height="16" style="margin-right: 5px;">
                     HISTORIAL DE STOCK

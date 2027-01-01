@@ -1,4 +1,5 @@
-import {set, get, update, remove, ref, child} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js"; 
+
+import {set, get, update, remove, ref, child} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
 
 let item = document.getElementById('new-item-name')
 let itemCat = document.getElementById('new-item-cat')
@@ -6,6 +7,7 @@ let itemImg = document.getElementById('new-item-img')
 
 let numberOfOptions = document.getElementById('new-item-skus')
 let submitButton = document.getElementById('add-item-button')
+let form = document.getElementById('new-product-form')
 
 // Keep what was typed in the size and price fields when the rows are redrawn
 const drafts = {}
@@ -21,9 +23,12 @@ new MutationObserver(() => {
     }
 }).observe(document.body, { childList: true, subtree: true })
 
-function uploadItem(){
+function uploadItem(event) {
+    event.preventDefault()
+
     const itemName = String(item.value).trim().replaceAll(' ','_')
     if (!itemName) return
+
     const business = localStorage.getItem('business')
 
     const sizes = []
@@ -36,6 +41,7 @@ function uploadItem(){
     }
 
     submitButton.disabled = true // avoids double saves
+
     update(ref(db,`businesses/${business}/Products/${itemName}`), {
         Sizes: sizes,
         image: itemImg.value,
@@ -48,4 +54,5 @@ function uploadItem(){
     })
 }
 
-submitButton.addEventListener('click', uploadItem)
+// Submit with Enter or by clicking the button
+form.addEventListener('submit', uploadItem)
