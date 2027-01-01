@@ -1,241 +1,175 @@
-import {set, get, update, remove, ref, child, getDatabase }
-from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
+import {get, ref} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
 
-let business = localStorage.getItem('business');
+const $ = id => document.getElementById(id)
+const base = `businesses/${localStorage.getItem('business')}`
+const money = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+const num = n => n.toLocaleString('es-MX', { maximumFractionDigits: 1 })
+const pad = n => String(n).padStart(2, '0')
+const inputDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const parseDate = s => new Date(s + 'T00:00:00')
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+const add = (obj, key, n) => obj[key] = (obj[key] || 0) + n
+const pretty = key => key.replaceAll('_', ' ')
+const read = async path => (await get(ref(db, `${base}/${path}`))).val() || {}
+const select = $('item-select')
+let cache = {}, run = 0
 
+const chartsReady = new Promise(resolve => {
+    google.charts.load('current', { packages: ['corechart'] })
+    google.charts.setOnLoadCallback(resolve)
+})
 
-
-// 🔹 Cache DOM
-const DOM = {
-    selector: document.getElementById('item-select'),
-    fromDate: document.getElementById('from-date'),
-    toDate: document.getElementById('to-date'),
-    search: document.getElementById('search'),
-    //productsWindow: document.getElementById('products-window'),
-    chart: document.getElementById('chart_div')
-};
-
-const url = new URL(location);
-const itemParam = url.searchParams.get("prod");
-console.log("Item param:", itemParam);
-
-
-
-let Consumos = [];
-let CurrentStock = {};
-
-// 🔹 Default dates
-const now = new Date();
-const day = ("0" + now.getDate()).slice(-2);
-const month = ("0" + (now.getMonth() + 1)).slice(-2);
-
-const today = `${now.getFullYear()}-${month}-01`;
-const start = `${now.getFullYear()}-${month}-${day}`;
-
-DOM.fromDate.value = today;
-DOM.toDate.value = start;
-
-// 🔹 Load items
-get(ref(db, `/businesses/${business}/Products`)).then(snapshot => {
-    let optionsHTML = "";
-
-    snapshot.forEach(item => {
-        const key = item.key;
-        const label = key.replaceAll('_', ' ');
-
-        optionsHTML += `<option value="${key}">${label}</option>`;
-        CurrentStock[key] = item.val().stock;
-    });
-
-    DOM.selector.innerHTML += optionsHTML;
-
-    if (!itemParam) {
-        console.log("No item specified. Redirecting to main page.");
-    } else {
-        DOM.selector.value = itemParam;
-        getData(DOM.selector.value);
-        //renderItemDetails(DOM.selector.value);
-    }
-});
-
-// 🔹 Events
-DOM.selector.addEventListener('change', () => {
-    getData(DOM.selector.value);
-    //renderItemDetails(DOM.selector.value);
-});
-DOM.toDate.addEventListener('change', () => {
-    //getData(DOM.selector.value);
-    //renderItemDetails(DOM.selector.value);
-});
-DOM.fromDate.addEventListener('change', () => {
-    //getData(DOM.selector.value);
-    //renderItemDetails(DOM.selector.value);
-});
-
-DOM.search.addEventListener('click', () => {
-    if (DOM.selector.value == "") {
-        alert("Please select an item to view its history.");
-        return;
-    }
-    
-    getData(DOM.selector.value);
-    //renderItemDetails(DOM.selector.value);
-});
-
-window.ConsumosSorted;
-
-
-
-
-// 🔹 Optimized getData
-function getData(item) {
-    if (!item) return;
-    let business = localStorage.getItem('business')
-    let historyList = 0
-    let itemsalesbydate = {}
-
-    get(child(ref(db),`/businesses/${business}/sales/`)).then((sales) => {
-        sales.forEach((year)=>{
-            console.log('checking year',new Date(DOM.fromDate.value+ "T00:00:00").getFullYear(),new Date(DOM.toDate.value+"T23:59:59").getFullYear(),year.key)
-            
-            if(Number(year.key) >= Number(new Date(DOM.fromDate.value+ "T00:00:00").getFullYear()) ){
-                console.log('checking this year',year.key)
-                year.forEach((month)=>{
-                month.forEach((day)=>{     
-                day.forEach((sale)=>{  
-
-                    //console.log('checking sale',sale.key,sale.val().Items)
-
-                    if(sale.val().Items != null && sale.val().Items != undefined){
-                        Object.entries(sale.val().Items).forEach((saleItem)=>{
-                        console.log(saleItem[0],saleItem[1][0])
-
-                        if(new Date(sale.key.substring(0, 4)+"-"+sale.key.substring(4, 6)+"-"+sale.key.substring(6, 8)) >= new Date(DOM.fromDate.value+ "T00:00:00") && new Date(sale.key.substring(0, 4)+"-"+sale.key.substring(4, 6)+"-"+sale.key.substring(6, 8)) <= new Date(DOM.toDate.value+"T23:59:59")){    
-                            if(String(saleItem[0]).split(' ')[0] == item){
-                                historyList += Number(saleItem[1][0])
-                                if(itemsalesbydate[sale.key.substring(0, 4)+"/"+sale.key.substring(4, 6)+"/"+sale.key.substring(6, 8)] != null){
-                                    itemsalesbydate[sale.key.substring(0, 4)+"/"+sale.key.substring(4, 6)+"/"+sale.key.substring(6, 8)] += Number(saleItem[1][0])
-                                }
-                                else{       
-                                itemsalesbydate[sale.key.substring(0, 4)+"/"+sale.key.substring(4, 6)+"/"+sale.key.substring(6, 8)] = saleItem[1][0]
-                                }
-                            }
-                        }
+// One ticket per sale: {date, hour, lines: [{product, size, qty, value}]}
+async function tickets(from, to) {
+    const out = []
+    for (let year = from.getFullYear(); year <= to.getFullYear(); year++) {
+        const months = await (cache[year] ??= read(`sales/${year}`))
+        for (const [m, days] of Object.entries(months))
+            for (const [d, sales] of Object.entries(days || {})) {
+                const date = new Date(year, Number(m) - 1, Number(d))
+                if (date < from || date > to) continue
+                for (const sale of Object.values(sales || {})) {
+                    if (!sale) continue
+                    const lines = Object.entries(sale.Items || {}).map(([name, [qty, price]]) => {
+                        const [product, ...size] = name.split(' ')
+                        return { product, size: size.join(' ') || 'Único', qty: Number(qty) || 0, value: (Number(qty) || 0) * (Number(price) || 0) }
                     })
-                    }
-                    
-                    
-                    }) 
-                }) 
-                    
-                
-            })
+                    out.push({ date, hour: Number(String(sale.Time).split(':')[0]), lines })
+                }
             }
-            else{console.log('skipping year',year.key)}
-
-            
-        })
-        let data = fillMissingDatesInRange(Object.entries(itemsalesbydate).map((entry)=>[entry[0],entry[1]]), DOM.fromDate.value+"T00:00:00", DOM.toDate.value+"T23:59:59")
-       
-        const sum = data.reduce((acc, curr) => acc + curr[1], 0);
-        document.getElementById('total').innerText = ` ${sum} unidades`
-        document.getElementById('avg').innerText = ` ${(sum / Object.entries(data).length).toFixed(2)} unidades/día`
-        drawChart(data)
-        console.log(item.split(' ')[0],itemsalesbydate)
-        //alert(`En total se han vendido ${historyList} unidades de ${String(item).split(' ')[0].replaceAll('_',' ')} \n\nVentas por dia:\n ${String(Object.entries(itemsalesbydate).reverse().map((entry)=>`${entry[0]}: ${entry[1]} unidades`).join('\n'))}      `)
-    })
-
-    
-}
-
-// 🔹 Google Charts
-google.charts.load('current', { packages: ['corechart'] });
-
-function drawChart(dataArray) {
-    const data = [
-        ['Date', 'Sales'], ...dataArray
-    ];
-    const dataTable = google.visualization.arrayToDataTable(data);
-
-    const options = {
-        title: 'Item Sales Over Time',
-        chartArea: { left: 70, top: 50, width: '75%', height: '50%' },
-        hAxis: { title: 'Date' },
-        vAxis: { title: 'Sales' },
-        legend: { position: 'none' },
-        trendlines: { 0: { type: 'polynomial',degree: 5, color: '#00baf2', lineWidth: 2, opacity: 0.7 } },
-        colors: ['#e24848'],
-        areaOpacity: 0.3,
-        lineWidth: 2,
-        isStacked: true,
-        interpolateNulls: false
-    };
-
-    const chart = new google.visualization.ColumnChart(DOM.chart);
-    chart.draw(dataTable, options);
-}
-
-window.fillMissingDatesInRange = fillMissingDatesInRange;
-function fillMissingDatesInRange(data, fromDate, toDate) {
-    const map = new Map();
-
-    // Store existing data (grouped by day)
-    data.forEach(([date, value]) => {
-        const d = new Date(date);
-        d.setHours(0, 0, 0, 0);
-        map.set(d.getTime(), value);
-    });
-
-    const result = [];
-
-    const current = new Date(fromDate);
-    current.setHours(0, 0, 0, 0);
-
-    const end = new Date(toDate);
-    end.setHours(0, 0, 0, 0);
-
-    while (current <= end) {
-        const time = current.getTime();
-
-        result.push([
-            new Date(current),
-            map.get(time) ?? 0 // 👈 fill missing days with 0
-        ]);
-
-        current.setDate(current.getDate() + 1);
     }
-
-    return result;
+    return out
 }
 
-function fillMissingDates(data) {
-    if (!data.length) return [];
-
-    // Convert to Date objects and sort
-    const parsed = data.map(([d, v]) => [new Date(d), v])
-                       .sort((a, b) => a[0] - b[0]);
-
-    const result = [];
-
-    let current = new Date(parsed[0][0]);
-    const end = new Date(parsed[parsed.length - 1][0]);
-
-    let i = 0;
-
-    while (current <= end) {
-        const currentTime = current.getTime();
-        const dataTime = parsed[i]?.[0].getTime();
-
-        if (dataTime === currentTime) {
-            result.push([new Date(current), parsed[i][1]]);
-            i++;
-        } else {
-            result.push([new Date(current), 0]); // 👈 fill missing day
+// Units and revenue per product
+function totals(list) {
+    const out = {}
+    for (const t of list)
+        for (const l of t.lines) {
+            const p = out[l.product] ??= { qty: 0, value: 0 }
+            p.qty += l.qty
+            p.value += l.value
         }
+    return out
+}
 
-        // move to next day
-        current.setDate(current.getDate() + 1);
+const change = (now, before) => before > 0 ? `${now >= before ? '+' : ''}${((now / before - 1) * 100).toFixed(0)}%` : 'sin datos'
+
+function card(label, value, note = '') {
+    const node = Object.assign(document.createElement('div'), { className: 'kpi', textContent: label })
+    node.append(Object.assign(document.createElement('b'), { textContent: value }), note)
+    $('kpis').append(node)
+}
+
+// rows: [label, number, text, onclick]
+function bars(id, rows) {
+    const max = Math.max(...rows.map(r => r[1]), 1)
+    $(id).replaceChildren(...rows.map(([label, value, text, onclick]) => {
+        const row = Object.assign(document.createElement('div'), { className: 'bar', textContent: `${label}: ${text}`, onclick })
+        row.style.setProperty('--w', `${value / max * 100}%`)
+        return row
+    }))
+    if (!rows.length) $(id).textContent = 'Sin datos'
+}
+
+async function show() {
+    const current = ++run
+    const from = parseDate($('from-date').value), to = parseDate($('to-date').value)
+    if (!(from <= to)) return $('status').textContent = 'Revisa las fechas'
+    $('status').textContent = 'Cargando...'
+    const length = Math.round((to - from) / 86400000) + 1
+    const yearAgo = d => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate())
+    const [now, before, lastYear] = await Promise.all(
+        [tickets(from, to), tickets(addDays(from, -length), addDays(from, -1)), tickets(yearAgo(from), yearAgo(to))])
+    if (current !== run) return
+
+    const item = select.value
+    const all = totals(now), prev = totals(before), old = totals(lastYear)
+    const openDays = new Set(now.map(t => inputDate(t.date))).size || 1
+    const revenue = Object.values(all).reduce((t, p) => t + p.value, 0)
+    const ranking = Object.entries(all).sort((a, b) => b[1].value - a[1].value)
+    $('kpis').replaceChildren()
+    $('detail').hidden = !item
+    $('overview').hidden = Boolean(item)
+    $('status').textContent = now.length ? '' : 'Sin ventas en este periodo'
+
+    if (!item) {
+        const units = Object.values(all).reduce((t, p) => t + p.qty, 0)
+        card('Ingreso por productos', money(revenue))
+        card('Unidades vendidas', num(units), `${num(units / openDays)} por día`)
+        card('Productos con venta', String(ranking.length))
+        card('Top 5 representan', `${num(ranking.slice(0, 5).reduce((t, [, p]) => t + p.value, 0) / (revenue || 1) * 100)}%`, 'del ingreso')
+        return bars('ranking', ranking.map(([key, p], i) => [`${i + 1}. ${pretty(key)}`, p.value,
+            `${money(p.value)} · ${p.qty} u · ${change(p.qty, prev[key]?.qty)} vs periodo anterior`,
+            () => { select.value = key; search() }]))
     }
 
-    return result;
+    const p = all[item] || { qty: 0, value: 0 }
+    const withItem = now.filter(t => t.lines.some(l => l.product === item))
+    const daily = {}, sizes = {}, sizeValue = {}, weekdays = {}, hours = {}, pairs = {}
+    for (const t of withItem) {
+        for (const l of t.lines.filter(l => l.product === item)) {
+            add(daily, inputDate(t.date), l.qty)
+            add(sizes, l.size, l.qty)
+            add(sizeValue, l.size, l.value)
+            add(weekdays, t.date.getDay(), l.qty)
+            add(hours, t.hour, l.qty)
+        }
+        for (const other of new Set(t.lines.map(l => l.product))) if (other !== item) add(pairs, other, 1)
+    }
+    const best = Object.entries(daily).sort((a, b) => b[1] - a[1])[0]
+    const rank = ranking.findIndex(([key]) => key === item) + 1
+
+    card('Unidades', num(p.qty), `${num(p.qty / openDays)} por día abierto`)
+    card('Ingreso', money(p.value), `${num(p.value / (revenue || 1) * 100)}% del total`)
+    card('Lugar en ingreso', rank ? `#${rank}` : '-', `de ${ranking.length} productos`)
+    card('Vs periodo anterior', change(p.qty, prev[item]?.qty), `antes ${prev[item]?.qty ?? 0} u`)
+    card('Vs año anterior', change(p.qty, old[item]?.qty), `antes ${old[item]?.qty ?? 0} u`)
+    card('En tickets', `${num(withItem.length / (now.length || 1) * 100)}%`, `${withItem.length} de ${now.length}`)
+    card('Mejor día', best ? `${best[1]} u` : '-', best ? parseDate(best[0]).toLocaleDateString('es-MX') : '')
+
+    bars('sizes', Object.entries(sizes).sort((a, b) => b[1] - a[1])
+        .map(([size, qty]) => [size, qty, `${qty} u · ${money(sizeValue[size])}`]))
+
+    const openByWeekday = {}
+    for (const day of new Set(now.map(t => inputDate(t.date)))) add(openByWeekday, parseDate(day).getDay(), 1)
+    const names = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+    bars('weekdays', [1, 2, 3, 4, 5, 6, 0].filter(d => openByWeekday[d]).map(d => {
+        const avg = (weekdays[d] || 0) / openByWeekday[d]
+        return [names[d], avg, `${num(avg)} u`]
+    }))
+    bars('hours', Object.keys(hours).sort((a, b) => a - b).map(h => [`${h}:00`, hours[h], `${hours[h]} u`]))
+    bars('pairs', Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 5)
+        .map(([key, n]) => [pretty(key), n, `en ${num(n / withItem.length * 100)}% de sus tickets`]))
+
+    // Long ranges are grouped by week
+    const weekly = length > 62
+    const points = {}
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+        const start = weekly ? addDays(d, -((d.getDay() + 6) % 7)) : d
+        const point = points[inputDate(start)] ??= [start, 0]
+        point[1] += daily[inputDate(d)] || 0
+    }
+    $('daily-title').textContent = weekly ? 'Unidades por semana' : 'Unidades por día'
+    await chartsReady
+    if (current !== run) return
+    new google.visualization.ColumnChart($('chart_div')).draw(
+        google.visualization.arrayToDataTable([['Fecha', 'Unidades'], ...Object.values(points)]),
+        { colors: ['#e24848'], legend: 'none', chartArea: { left: 40, width: '88%', height: '72%' }, hAxis: { format: 'd/MMM' },
+            vAxis: { minValue: 0 }, trendlines: Object.keys(points).length > 5 ? { 0: { color: '#1fa6ff' } } : {} })
 }
+
+const search = () => show().catch(err => $('status').textContent = 'No se pudo cargar: ' + err.message)
+
+const today = new Date()
+$('from-date').value = inputDate(new Date(today.getFullYear(), today.getMonth(), 1))
+$('to-date').value = inputDate(today)
+select.addEventListener('change', search)
+$('search').addEventListener('click', () => { cache = {}; search() })
+
+read('Products').then(products => {
+    select.append(...Object.keys(products).sort().map(key => new Option(pretty(key), key)))
+    const wanted = new URL(location).searchParams.get('prod')
+    if (wanted) select.value = wanted
+    search()
+})

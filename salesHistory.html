@@ -1,102 +1,68 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="es">
 <head>
     <meta charset="UTF-8">
     <meta name="theme-color" content="#1c1c1c">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FDE - Sale By Item</title>
+    <title>FDE - Ventas por producto</title>
+    <script>
+        if (!localStorage.getItem('business')) location.href = 'https://checkout-three-ruddy.vercel.app/login'
+        else if (localStorage.getItem('admin') !== 'true') location.href = 'menu.html'
+    </script>
+    <script src="https://www.gstatic.com/charts/loader.js"></script>
     <script type="module" src="dbconfig.js"></script>
     <script type="module" src="getTempKey.js"></script>
-    <script type="module" src="getSaleHistory.js"></script>
     <script type="module" src="../headerRender.js"></script>
+    <script type="module" src="getSaleHistory.js?v=2"></script>
     <link rel="stylesheet" href="main.css">
-    <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
-
-    <script type="text/javascript"></script>
-    <script>
-        if (localStorage.getItem('business') == null || localStorage.getItem('business') == undefined) {
-            location.href = 'https://checkout-three-ruddy.vercel.app/login'
-        }
-    </script>
     <style>
-        body {
-            height: 180vh;
-            background-color: #fff;
-        }
-
-        html {
-            background-color: #fff;
-        }
+        html, body { background: #fff; height: auto; }
+        body { padding-bottom: 30px; }
+        .wrap-page { max-width: 700px; margin: 0 auto; padding: 0 12px; }
+        .row { display: flex; gap: 8px; justify-content: center; align-items: flex-end; margin: 8px 0; }
+        .row label { flex: 1; min-width: 0; text-align: left; font-size: 12px; color: gray; }
+        .row input { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; height: 40px; margin: 0; background: #fff; }
+        .row button { width: auto; flex: 1; padding: 10px; font-size: 14px; }
+        .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+        .kpi { background: var(--primary-base-light); border-radius: 10px; padding: 10px; font-size: 12px; text-align: left; }
+        .kpi b { display: block; font-size: 18px; }
+        .row select { flex: 1; min-width: 0; margin: 0; width: 100%; }
+        .bar { text-align: left; padding: 6px 8px; margin-top: 4px; font-size: 14px; border-radius: 6px;
+            background: linear-gradient(90deg, var(--primary-red-light) var(--w), var(--primary-base-light) var(--w)); }
+        .chart { width: 100%; height: 300px; }
+        #months { width: 100%; font-size: 13px; text-align: right; white-space: nowrap; border-spacing: 6px 4px; }
     </style>
 </head>
-
 <body>
-    <header id="header">
-        <h1>
-            <img src="../fdeicon.png" height="24px" alt=""> FDE: <span id="business"></span>
-        </h1>
-        <script>
-            document.getElementById('business').innerText = localStorage.getItem('business')
-        </script>
-        <div id="logout" onclick="location.href = 'https://checkout-three-ruddy.vercel.app/login'">Cerrar Sesión</div>
-    </header>
+    <header id="header"></header>
     <section class="subnav">
-        <div style="max-width: 150px; flex: 1; padding: 0px; padding-left: 10px; border-radius: 8px; display: flex; align-items: center; align-content: center;"
-            onclick="location.href='menu.html'">
-            <div style="padding: 0;">Menu</div>
-        </div>
-        <div style="flex: 3; justify-content: center;">
-            <h3 style="margin: 0px; padding: 8px;">Historial de Ventas</h3>
-        </div>
-        <div style="flex:1"></div>
+        <div style="width: 70px; padding: 10px; text-align: left;" onclick="location.href='menu.html'">Menu</div>
+        <h3 style="flex: 1; margin: 10px 0 0;">Ventas por Producto</h3>
+        <div style="width: 70px;"></div>
     </section>
-
-    <div class="main-cont" id="main-cont" style="justify-content: center; align-items: center; ">
-
-        <div
-            style="display: flex; flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap; padding-inline: 0px; max-width: 350px; margin-inline: auto; gap: 10px;">
-            <select type="text" name="" id="item-select" style="flex: 1; padding: 8px; border-radius: 8px;">
-                <option value="">Selecciona un Producto</option>
-            </select>
-
-            <div
-                style="display: flex; flex-direction: column; margin: 0; padding: 0; justify-content: right; text-align: right; width: 90px;">
-                <button id="search" style="width: 100%; margin-top: 0px; " class="primary">Buscar</button>
-            </div>
+    <div class="wrap-page">
+        <div class="row"><select id="item-select"><option value="">Todos los productos</option></select></div>
+        <div class="row">
+            <label>Desde<input type="date" id="from-date"></label>
+            <label>Hasta<input type="date" id="to-date"></label>
+            <button id="search" class="primary" style="flex: none;">Buscar</button>
         </div>
+        <p id="status"></p>
+        <div class="kpis" id="kpis"></div>
 
-        <div
-            style="display: flex; flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap; padding-inline: 0px; max-width: 360px; margin-inline: 10px; gap: 30px; justify-content: center;">
-
-            <div style="display: flex; flex-direction: column; margin: 0; padding: 0; justify-content: left; text-align:
-                left; flex: 1; max-width: 40%;">
-                <div style="flex: 1; text-align: left; color: gray; font-size: 12px;"><span>Desde:</span></div>
-                <div style="flex: 1;">
-                    <input type="date" id="from-date" class="date-selector" style="flex: 1; width: 100%;">
-                </div>
-            </div>
-
-            <div
-                style="display: flex; flex-direction: column; margin: 0; padding: 0; justify-content: right; text-align: left; flex: 1; max-width: 40%;">
-                <div style="text-align: left; color: gray; font-size: 12px;"><span>Hasta</span></div>
-                <div>
-                    <input type="date" id="to-date" class="date-selector" style="flex: 1; width: 100%;">
-                </div>
-            </div>
-
-
+        <div id="detail" hidden>
+            <h3 id="daily-title">Unidades por día</h3>
+            <div id="chart_div" class="chart"></div>
+            <h3>Por tamaño</h3><div id="sizes"></div>
+            <h3>Promedio por día de la semana</h3><div id="weekdays"></div>
+            <h3>Por hora</h3><div id="hours"></div>
+            <h3>Se vende junto con</h3><div id="pairs"></div>
         </div>
-        <div
-            style="margin-top: 10px; padding-inline: 20px; text-align: center; color: rgb(0, 0, 0); font-size: 16px; text-align: left;">
-            <b>Venta en periodo:</b><br>
-            Total:<span id="total"></span><br>
-            Promedio por dia:<span id="avg"></span><br>
+        <div id="overview">
+            <h3>Ranking por ingreso</h3>
+            <p style="font-size: 12px; color: gray;">Toca un producto para ver su detalle.</p>
+            <div id="ranking"></div>
         </div>
-        <div id="chart_div" style="width: 100%; height: 300px; "></div>
-
     </div>
-
 </body>
-
 </html>
