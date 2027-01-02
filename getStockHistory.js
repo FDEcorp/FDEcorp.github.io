@@ -1,283 +1,198 @@
-import {set, get, update, remove, ref, child, getDatabase }
-from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
+import {get, update, ref} from "https://www.gstatic.com/firebasejs/10.12.3/firebase-database.js";
 
-let business = localStorage.getItem('business');
+const $ = id => document.getElementById(id)
+const base = `businesses/${localStorage.getItem('business')}`
+const money = n => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN' })
+const num = n => Number(n || 0).toLocaleString('es-MX', { maximumFractionDigits: 1 })
+const pad = n => String(n).padStart(2, '0')
+const inputDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+const parseDate = s => new Date(s + 'T00:00:00')
+const pretty = key => key.replaceAll('_', ' ')
+const read = async path => (await get(ref(db, `${base}/${path}`))).val() || {}
+const select = $('item-select')
+let items = {}, everything = null, run = 0
 
+const chartsReady = new Promise(resolve => {
+    google.charts.load('current', { packages: ['corechart'] })
+    google.charts.setOnLoadCallback(resolve)
+})
 
+// Keys are either a date text or milliseconds
+const timeOf = key => /^\d+$/.test(key) ? Number(key) : Date.parse(key.split(' (')[0])
 
-// 🔹 Cache DOM
-const DOM = {
-    selector: document.getElementById('item-select'),
-    fromDate: document.getElementById('from-date'),
-    toDate: document.getElementById('to-date'),
-    search: document.getElementById('search'),
-    productsWindow: document.getElementById('products-window'),
-    chart: document.getElementById('chart_div')
-};
-
-const url = new URL(location);
-const itemParam = url.searchParams.get("prod");
-console.log("Item param:", itemParam);
-
-
-
-let Consumos = [];
-let CurrentStock = {};
-
-// 🔹 Default dates
-const now = new Date();
-const day = ("0" + now.getDate()).slice(-2);
-const month = ("0" + (now.getMonth() + 1)).slice(-2);
-
-const today = `${now.getFullYear()}-${month}-01`;
-const start = `${now.getFullYear()}-${month}-${day}`;
-
-DOM.fromDate.value = today;
-DOM.toDate.value = start;
-
-// 🔹 Load items
-get(ref(db, `/businesses/${business}/Items`)).then(snapshot => {
-    let optionsHTML = "";
-
-    snapshot.forEach(item => {
-        const key = item.key;
-        const label = key.replaceAll('_', ' ');
-
-        optionsHTML += `<option value="${key}">${label}</option>`;
-        CurrentStock[key] = item.val().stock;
-    });
-
-    DOM.selector.innerHTML += optionsHTML;
-
-    if (!itemParam) {
-        console.log("No item specified. Redirecting to main page.");
-    } else {
-        DOM.selector.value = itemParam;
-        getData(DOM.selector.value);
-        renderItemDetails(DOM.selector.value);
+// What was used, received and corrected between two dates
+function usage(history, from, to) {
+    const records = Object.entries(history || {}).map(([key, r]) => ({ time: timeOf(key), ...r }))
+        .filter(r => Number.isFinite(r.time)).sort((a, b) => a.time - b.time)
+    const end = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1)
+    const out = { used: 0, received: 0, adjusted: 0, daily: {}, levels: {}, days: 0 }
+    let previous = null
+    for (const r of records) {
+        if (r.time >= end) break
+        const stock = Number(r.stock)
+        if (r.time >= from) {
+            const key = inputDate(new Date(r.time))
+            const delta = Number(r.delta)
+            if (delta < 0) {
+                out.used -= delta
+                out.daily[key] = (out.daily[key] || 0) - delta
+            } else if (delta > 0) out.received += delta
+            // no delta: a manual count, so the difference is a correction
+            else if (r.delta === undefined && previous !== null && Number.isFinite(stock)) out.adjusted += stock - previous
+            if (Number.isFinite(stock)) out.levels[key] = stock
+        }
+        if (Number.isFinite(stock)) previous = stock
     }
-});
+    // calendar days covered: from the later of "Desde" and the first record, up to today at most
+    const start = Math.max(from, records[0] ? new Date(records[0].time).setHours(0, 0, 0, 0) : from)
+    const last = Math.min(to, new Date().setHours(0, 0, 0, 0))
+    out.days = Math.max(1, Math.round((last - start) / 86400000) + 1)
+    return out
+}
 
-// 🔹 Events
-DOM.selector.addEventListener('change', () => {
-    getData(DOM.selector.value);
-    renderItemDetails(DOM.selector.value);
-});
-DOM.toDate.addEventListener('change', () => {
-    getData(DOM.selector.value);
-    renderItemDetails(DOM.selector.value);
-});
-DOM.fromDate.addEventListener('change', () => {
-    getData(DOM.selector.value);
-    renderItemDetails(DOM.selector.value);
-});
-
-DOM.search.addEventListener('click', () => {
-    if (DOM.selector.value == "") {
-        alert("Please select an item to view its history.");
-        return;
+function plan(item, u) {
+    const perDay = u.used / u.days
+    const pack = Number(item.packQty) || 1
+    const coming = (Number(item.orderQty) || 0) * pack
+    const need = perDay * Number($('cover').value) + (Number(item.minStock) || 0) - (Number(item.stock) || 0) - coming
+    return {
+        perDay,
+        daysLeft: perDay > 0 ? Math.max(0, item.stock) / perDay : null,
+        packs: need > 0 ? Math.ceil(need / pack) : 0,
+        cost: u.used / pack * (Number(item.packPrice) || 0)
     }
-    renderItemDetails(DOM.selector.value);
-});
-
-window.ConsumosSorted;
-
-
-
-
-// 🔹 Optimized getData
-function getData(item) {
-    if (!item) return;
-
-    get(ref(db, `/businesses/${business}/Consumo/${item}`)).then(snapshot => {
-
-        update(ref(db, `/businesses/${business}/Consumo/${item}/${Date.now()}`), {
-            stock: CurrentStock[item],
-        });
-
-        const from = new Date(DOM.fromDate.value);
-        const to = new Date(DOM.toDate.value);
-        const noFilter = isNaN(from) && isNaN(to);
-
-        const data = [];
-
-        snapshot.forEach(record => {
-            const date = new Date(record.key);
-
-            if (noFilter || (date >= from && date <= to)) {
-                data.push([date, record.val().stock]);
-            }
-        });
-
-        window.ConsumosSorted = data.sort((a, b) => a[0] - b[0]);
-        drawChart(window.ConsumosSorted);
-
-        const totalConsumed = ConsumosSorted.reduce((acc, curr, i) => {
-            if (i === 0) return acc;
-
-            const prev = ConsumosSorted[i - 1][1];
-            return curr[1] < prev ? acc + (prev - curr[1]) : acc;
-        }, 0);
-
-        document.getElementById('delta').innerText = `${totalConsumed.toFixed(2)}`;
-    });
 }
 
-// 🔹 Google Charts
-google.charts.load('current', { packages: ['corechart'] });
-
-function drawChart(dataArray) {
-    const data = [
-        ['Date', 'Stock'], ...dataArray
-    ];
-    const dataTable = google.visualization.arrayToDataTable(data);
-
-    const options = {
-        title: 'Item Stock Over Time',
-        chartArea: { left: 70, top: 50, width: '75%', height: '50%' },
-        hAxis: { title: 'Date' },
-        vAxis: { title: 'Stock' },
-        legend: { position: 'bottom' },
-        colors: ['#e24848'],
-        areaOpacity: 0.3,
-        lineWidth: 2,
-        isStacked: true,
-        interpolateNulls: false
-    };
-
-    const chart = new google.visualization.AreaChart(DOM.chart);
-    chart.draw(dataTable, options);
+function cards(list) {
+    $('kpis').replaceChildren(...list.map(([label, value, note = '']) => {
+        const node = Object.assign(document.createElement('div'), { className: 'kpi', textContent: label })
+        node.append(Object.assign(document.createElement('b'), { textContent: value }), note)
+        return node
+    }))
 }
 
-// 🔹 Optimized render
-function renderItemDetails(itemName) {
-    DOM.productsWindow.innerHTML = "";
-
-    get(child(ref(db), `/businesses/${business}/Items/${itemName}`)).then(item => {
-
-        const val = item.val();
-        const key = item.key;
-        const label = key.replaceAll('_', ' ');
-
-        const stockRounded = (Math.round(val.stock * 100) / 100).toFixed(0);
-        const stockPrecise = (Math.round(val.stock * 100) / 100).toFixed(2);
-
-        const bgColor = val.stock >= val.minStock ?
-            'var(--primary-base-light)' :
-            'rgb(255, 238, 163)';
-
-        let html = "";
-
-        html += `
-        <div class="item" id="${item.key}-card" style="background-color: ${item.val().stock>=item.val().minStock?'var(--primary-base-light)':'rgb(255, 238, 163);'};"> 
-            <div ondblclick="editProd('${item.key}')" style="margin: 6px; border-radius: 6px; display: flex; flex-direction: row; gap: 8px; flex: 1"> 
-                <div class="wrap" style="flex:5; font-weight:600; font-size: 16px; color: Black; width: 100px; text-align: left; width: 60%; padding-left: 4px; display: flex; flex-direction: column; align-items: start;"> 
-                    <div style="height:20px; overflow: hidden" onclick="editItem('${item.key}')"> ${String(item.key).replaceAll('_',' ')} </div> 
-                    <span style="font-size: 12px; color: gray; font-weight: 100; magin-top: 2px;" id="${item.key}-stock-qty">stock: ${(Math.round(item.val().stock * 100) / 100).toFixed(0)}</span> 
-                    <span style="font-size: 12px; color: gray; font-weight: 100">pack: ${item.val().packQty}</span> </div> <div style="height: 20px; font-size: 16px; text-align: left; padding-right:0px; padding-top: 2px; flex: 1">
-                    <p style="padding: 0; margin:0; font-size: 10px; font-weight: bold;">Order:</p> 
-                    <input onchange="updateOrder('${item.key}',this.value)" type="number" id="${item.key}-order-qty" style="margin: 0px; height: 14px; width: 30px; text-align: center; color: black; font-weight: bold;" value="${(Math.round(item.val().orderQty * 100) / 100).toFixed(0)}"> 
-                </div> 
-                
-                <div style="flex: 4; display: flex; flex-direction: row; gap: 8px"> 
-                    <button class="order-qty-control" onclick="changeOrdQty('${item.key}',false);checkQty('${item.key}')">-</button> 
-                    <button class="order-qty-control" onclick="changeOrdQty('${item.key}',true);">+</button> 
-                    <button class="order-qty-control" id="${item.key}-receive" onclick="receiveItem('${item.key}')" style="background-color: ${item.val().orderQty > 0 ? 'var(--primary-blue)':'var(--primary-base-mid)'}; font-weight: bold; font-size: 18x; padding-top: 0px;">↓</button> 
-                </div> 
-            </div> 
-        </div>
-        `;
-
-        html += `
-        <div class="item" id="${item.key}-card" style="background-color: ${item.val().stock>=item.val().minStock?'var(--primary-base-light)':'rgb(255, 238, 163);'};"> 
-            <div ondblclick="editProd('${item.key}')" style="margin: 6px; border-radius: 6px; display: flex; flex-direction: row; gap: 8px; flex: 1"> 
-                <div class="wrap" style="flex:3; font-weight:600; font-size: 14px; color: Black; width: 100px; text-align: left; width: 60%; padding-left: 4px; display: flex; flex-direction: column; align-items: start; padding-top: 2px;"> 
-                    <div style="height:72px; overflow: hidden;" onclick="editItem('${item.key}')"> ${String(item.key).replaceAll('_',' ')} </div> 
-                    <div style="font-size: 10px; color: var(--primary-base-dark)"> ${item.val().lastUpdate==undefined?'':item.val().lastUpdate} </div> </div> 
-                <div style="height: 100px; text-align: center; justify-content: center; font-size: 14px; padding-right:4px; padding-top: 2px; color: var(--primary-base-dark); flex: 1"> Pack<br> <b style="heigh: 50px; font-size: 18px;" id="${item.key}-order-qty">${item.val().packQty}</b> </div> 
-                <div style="height: 100px; text-align: center; justify-content: center; font-size: 14px; padding-right:4px; padding-top: 2px; color: var(--primary-base-dark); flex: 1"> Min<br> <b style="heigh: 50px; font-size: 18px;" id="${item.key}-order-qty">${item.val().minStock}</b> </div> 
-                <div style="height: 100px; text-align: center; justify-content: center; font-size: 14px; padding-right:4px; padding-top: 2px; color: var(--primary-base-dark); flex: 1"> Order<br> <b style="heigh: 50px; font-size: 18px;" id="${item.key}-order-qty">${item.val().orderQty}</b> </div> 
-                <div style="height: 100px; text-align: center; justify-content: center; font-size: 14px; padding-right:4px; padding-top: 2px; flex: 1; font-weight: bold;"> Stock<br> 
-                    <input onchange="updateStock('${item.key}',this.value)" type="number" id="${item.key}-order-qty" style="margin: 0px; height: 10px; width: 50px; text-align: center; color: black; font-weight: bold;" value="${(Math.round(item.val().stock * 100) / 100).toFixed(2)}"> 
-                </div> 
-            </div> 
-        </div>
-        `;
-
-        DOM.productsWindow.innerHTML = html;
-    });
+function showOverview(from, to) {
+    const rows = Object.entries(items).map(([key, item]) => {
+        const u = everything ? usage(everything[key], from, to) : null
+        return { key, item, u, p: u && plan(item, u), low: Number(item.stock) < Number(item.minStock) }
+    })
+    const low = rows.filter(r => r.low)
+    // before usage is calculated only items below minimum are listed
+    const shown = (everything ? rows.filter(r => r.low || r.p.packs > 0) : low)
+        .sort((a, b) => (a.p?.daysLeft ?? Infinity) - (b.p?.daysLeft ?? Infinity))
+    cards([['Insumos', String(rows.length)], ['Bajo el mínimo', String(low.length)],
+        ...(everything ? [['Costo consumido', money(rows.reduce((t, r) => t + r.p.cost, 0))],
+            ['Costo del pedido sugerido', money(rows.reduce((t, r) => t + r.p.packs * (Number(r.item.packPrice) || 0), 0))]] : [])])
+    $('list-title').textContent = everything ? 'Por pedir' : 'Bajo el mínimo'
+    $('list').replaceChildren(...shown.map(r => Object.assign(document.createElement('div'), {
+        className: r.low ? 'line low' : 'line',
+        textContent: `${pretty(r.key)}: stock ${num(r.item.stock)} (mín. ${num(r.item.minStock)})`
+            + (r.p ? ` · ${r.p.daysLeft === null ? 'sin consumo' : `${num(r.p.daysLeft)} días`} · pedir ${r.p.packs} paq.` : ''),
+        onclick: () => { select.value = r.key; search() }
+    })))
+    if (!shown.length) $('list').textContent = 'Nada pendiente'
 }
 
-// 🔹 Helpers
-function checkQty(item) {
-    const val = Number(document.getElementById(item + "-order-qty").value);
-    document.getElementById(item + "-receive").style.backgroundColor =
-        val > 0 ? 'rgb(51,153,255)' : 'rgb(200,200,200)';
+async function show() {
+    const current = ++run
+    const from = parseDate($('from-date').value), to = parseDate($('to-date').value)
+    if (!(from <= to)) return $('status').textContent = 'Revisa las fechas'
+    const key = select.value
+    $('status').textContent = 'Cargando...'
+    $('detail').hidden = !key
+    $('overview').hidden = Boolean(key)
+    if (!key) {
+        $('status').textContent = ''
+        return showOverview(from, to)
+    }
+
+    const [item, history] = await Promise.all([read(`Items/${key}`), read(`Consumo/${key}`)])
+    if (current !== run) return
+    items[key] = item
+    const length = Math.round((to - from) / 86400000) + 1
+    const u = usage(history, from, to)
+    const before = usage(history, new Date(from.getFullYear(), from.getMonth(), from.getDate() - length),
+        new Date(from.getFullYear(), from.getMonth(), from.getDate() - 1))
+    const p = plan(item, u)
+    const oldPerDay = before.used / before.days
+
+    cards([
+        ['Stock actual', num(item.stock), `mínimo ${num(item.minStock)}`],
+        ['Alcanza para', p.daysLeft === null ? '-' : `${num(p.daysLeft)} días`, `${num(p.perDay)} por día`],
+        ['Pedido sugerido', `${p.packs} paq.`, `${money(p.packs * (Number(item.packPrice) || 0))} · paquete de ${num(item.packQty)}`],
+        ['Consumido', num(u.used), oldPerDay > 0 ? `${p.perDay >= oldPerDay ? '+' : ''}${((p.perDay / oldPerDay - 1) * 100).toFixed(0)}% por día vs periodo anterior` : ''],
+        ['Costo consumido', money(p.cost)],
+        ['Recibido', num(u.received)],
+        ['Ajustes por conteo', num(u.adjusted), u.adjusted < 0 ? 'faltante o merma sin registrar' : '']
+    ])
+    $('stock-input').value = item.stock ?? 0
+    $('order-input').value = item.orderQty ?? 0
+    $('receive').disabled = !(item.orderQty > 0)
+    $('status').textContent = Object.keys(u.levels).length ? '' : 'Sin movimientos en este periodo'
+
+    await chartsReady
+    if (current !== run) return
+    const used = [], levels = []
+    let level = null
+    for (const d = new Date(from); d <= to && d <= new Date(); d.setDate(d.getDate() + 1)) {
+        const day = inputDate(d)
+        level = u.levels[day] ?? level
+        used.push([new Date(d), u.daily[day] || 0])
+        levels.push([new Date(d), level, Number(item.minStock) || 0])
+    }
+    const common = { chartArea: { left: 50, width: '85%', height: '70%' }, hAxis: { format: 'd/MMM' }, vAxis: { minValue: 0 } }
+    const draw = (type, id, rows, options) => rows.length > 1
+        ? new google.visualization[type]($(id)).draw(google.visualization.arrayToDataTable(rows), { ...common, ...options })
+        : $(id).replaceChildren('Sin datos')
+    draw('ColumnChart', 'chart_div', [['Fecha', 'Consumo'], ...used], { colors: ['#e24848'], legend: 'none' })
+    draw('LineChart', 'chart_div2', [['Fecha', 'Stock', 'Mínimo'], ...levels], { colors: ['#1fa6ff', '#969696'], legend: { position: 'bottom' } })
 }
 
-function receiveItem(itemName) {
-    get(child(ref(db), `/businesses/${business}/Items/${itemName}`)).then(item => {
+const search = () => show().catch(err => $('status').textContent = 'No se pudo cargar: ' + err.message)
 
-        const v = item.val();
-        const newStock = Number(v.stock) + Number(v.orderQty) * Number(v.packQty);
-        const delta = Number(v.orderQty) * Number(v.packQty);
-
-        update(ref(db, 'businesses/' + business + '/Items/' + itemName), {
-            stock: newStock,
-            orderQty: 0
-        }).then(() => renderItemDetails(itemName));
-
-        update(ref(db, `/businesses/${business}/Consumo/${itemName}/${Date.now()}`), {
-            stock: newStock,
-            delta: delta,
-        });
-
-        document.getElementById(itemName + "-order-qty").value = 0;
-        document.getElementById(itemName + "-stock-qty").innerHTML = `stock: ${newStock}`;
-        checkQty(itemName);
-    });
+// Saves the item and adds one history record for a stock change
+function save(changes, record) {
+    const key = select.value
+    const data = { [`Items/${key}/lastUpdate`]: new Date().toLocaleString() }
+    for (const [field, value] of Object.entries(changes)) data[`Items/${key}/${field}`] = value
+    if (record) data[`Consumo/${key}/${String(new Date())}`] = record
+    everything = null
+    update(ref(db, base), data).then(search).catch(err => alert('No se pudo guardar: ' + err.message))
 }
 
-function changeOrdQty(itemName, increase) {
-    const input = document.getElementById(itemName + "-order-qty");
-    let current = Number(input.value);
+$('stock-input').addEventListener('change', e => {
+    if (e.target.value === '') return
+    const stock = Number(e.target.value)
+    save({ stock }, { stock })
+})
+$('order-input').addEventListener('change', e => save({ orderQty: Math.max(0, Number(e.target.value) || 0) }))
+$('receive').addEventListener('click', async () => {
+    $('receive').disabled = true // no double receipts
+    const item = await read(`Items/${select.value}`)
+    const delta = (Number(item.orderQty) || 0) * (Number(item.packQty) || 0)
+    if (delta <= 0 || !confirm(`¿Recibir ${delta} unidades?`)) return search()
+    const stock = (Number(item.stock) || 0) + delta
+    save({ stock, orderQty: 0 }, { stock, delta })
+})
+$('edit-item').addEventListener('click', () => location.href = `ItemDetails.html?prod=${encodeURIComponent(select.value)}`)
+$('all-usage').addEventListener('click', async () => {
+    $('all-usage').disabled = true
+    $('status').textContent = 'Descargando todo el historial, puede tardar...'
+    try { everything = await read('Consumo') } catch (err) { $('status').textContent = err.message }
+    $('all-usage').disabled = false
+    search()
+})
+select.addEventListener('change', search)
+$('cover').addEventListener('change', search)
+$('search').addEventListener('click', search)
 
-    if (increase) current++;
-    else if (current > 0) current--;
-
-    update(ref(db, 'businesses/' + business + '/Items/' + itemName), {
-        orderQty: current
-    }).then(() => renderItemDetails(itemName));
-
-    input.value = current;
-    checkQty(itemName);
-}
-
-function updateOrder(item, qty) {
-    update(ref(db, 'businesses/' + business + '/Items/' + item), {
-        orderQty: Number(qty),
-        lastUpdate: new Date().toLocaleString()
-    });
-    alert('Updated');
-}
-
-function updateStock(item, qty) {
-    update(ref(db, 'businesses/' + business + '/Items/' + item), {
-        stock: Number(qty),
-        lastUpdate: new Date().toLocaleString()
-    }).then(() => renderItemDetails(item));
-
-    alert('Updated');
-}
-
-function editItem(item) {
-    location.href = `ItemDetails.html?prod=${item}`;
-}
-
-// 🔹 expose globals
-window.checkQty = checkQty;
-window.changeOrdQty = changeOrdQty;
-window.receiveItem = receiveItem;
-window.updateOrder = updateOrder;
-window.updateStock = updateStock;
-window.editItem = editItem;
+const today = new Date()
+$('from-date').value = inputDate(new Date(today.getFullYear(), today.getMonth(), 1))
+$('to-date').value = inputDate(today)
+read('Items').then(data => {
+    items = data
+    select.append(...Object.keys(items).sort().map(key => new Option(pretty(key), key)))
+    const wanted = new URL(location).searchParams.get('prod')
+    if (wanted) select.value = wanted
+    search()
+})
